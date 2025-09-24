@@ -2,9 +2,7 @@
 
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
-
-#include <format>
-
+#include <memory>
 #include "texture_bridge_gpu.h"
 
 namespace {
@@ -161,8 +159,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
   //  webview_->SetSurfaceSize(size.width, size.height);
   //});
 
-  const auto method_channel_name =
-      std::format("io.jns.webview.win/{}", texture_id_);
+  const auto method_channel_name = std::string("io.jns.webview.win/") + std::to_string(texture_id_);
   method_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           messenger, method_channel_name,
@@ -171,8 +168,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
     HandleMethodCall(call, std::move(result));
   });
 
-  const auto event_channel_name =
-      std::format("io.jns.webview.win/{}/events", texture_id_);
+  const auto event_channel_name  = method_channel_name + "/events";
   event_channel_ =
       std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
           messenger, event_channel_name,
@@ -183,11 +179,13 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
       [this](const flutter::EncodableValue* arguments,
              std::unique_ptr<flutter::EventSink<flutter::EncodableValue>>&&
                  events) {
+        static_cast<void>(arguments);
         event_sink_ = std::move(events);
         RegisterEventHandlers();
         return nullptr;
       },
       [this](const flutter::EncodableValue* arguments) {
+        static_cast<void>(arguments);
         event_sink_ = nullptr;
         return nullptr;
       });
@@ -229,6 +227,14 @@ void WebviewBridge::RegisterEventHandlers() {
     });
     EmitEvent(event);
   });
+
+	webview_->SetOnWebRequest([this](const std::string& json) {
+    	const auto event = flutter::EncodableValue(flutter::EncodableMap{
+        	{flutter::EncodableValue(kEventType), flutter::EncodableValue("webRequest")},
+        	{flutter::EncodableValue(kEventValue), flutter::EncodableValue(json)},
+    	});
+    	EmitEvent(event);
+	});
 
   webview_->OnLoadError([this](COREWEBVIEW2_WEB_ERROR_STATUS web_status) {
     const auto event = flutter::EncodableValue(flutter::EncodableMap{
@@ -285,6 +291,8 @@ void WebviewBridge::RegisterEventHandlers() {
   });
 
   webview_->OnSurfaceSizeChanged([this](size_t width, size_t height) {
+    static_cast<void>(width);
+    static_cast<void>(height);
     texture_bridge_->NotifySurfaceSizeChanged();
   });
 
@@ -347,6 +355,9 @@ void WebviewBridge::OnPermissionRequested(
           [completer](const std::string& error_code,
                       const std::string& error_message,
                       const flutter::EncodableValue* error_details) {
+            static_cast<void>(error_code);
+            static_cast<void>(error_message);
+            static_cast<void>(error_details);
             completer(WebviewPermissionState::Default);
           },
           [completer]() { completer(WebviewPermissionState::Default); }));

@@ -4,7 +4,8 @@ description: Demonstrates how to use the webview_windows plugin.
 publish_to: 'none'
 
 environment:
-  sdk: ">=2.12.0 <3.0.0"
+  sdk: '>=3.4.0 <4.0.0' # Notifications on windows
+  flutter: ">=3.27.4 <3.29.0" # No lib crash Uses exactly 3.27.4
 
 dependencies:
   flutter:

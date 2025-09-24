@@ -13,6 +13,7 @@ import 'cursor.dart';
 class HistoryChanged {
   final bool canGoBack;
   final bool canGoForward;
+
   const HistoryChanged(this.canGoBack, this.canGoForward);
 }
 
@@ -61,6 +62,77 @@ class WebviewValue {
         );
 }
 
+/// Configuração de proxy específica do WebView2/Chromium.
+/// Suporta três modos:
+/// 1) Direto (sem proxy): ignoreSystemProxy = true
+/// 2) PAC: defina pacUrl (opcionalmente bypassList)
+/// 3) Proxy fixo: defina proxyUrl (opcionalmente bypassList)
+///
+/// Prioridade:
+///  - Se pacUrl != null -> usa PAC (ignora proxyUrl)
+///  - Senão se proxyUrl != null -> usa proxy fixo
+///  - Senão -> se ignoreSystemProxy == true, usa --no-proxy-server
+class ProxyConfig {
+  final String?
+      proxyUrl; // ex: 'socks5://127.0.0.1:1080' ou 'http=10.0.0.5:3128;https=10.0.0.5:3128'
+  final String? pacUrl; // ex: 'http://proxy.local/proxy.pac'
+  final String? bypassList; // ex: '<local>;*.minharede.local;127.0.0.1'
+  final bool
+      ignoreSystemProxy; // força ignorar proxy do Windows (acesso direto)
+
+  const ProxyConfig({
+    this.proxyUrl,
+    this.pacUrl,
+    this.bypassList,
+    this.ignoreSystemProxy = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'proxyUrl': proxyUrl,
+        'pacUrl': pacUrl,
+        'bypassList': bypassList,
+        'ignoreSystemProxy': ignoreSystemProxy,
+      };
+
+  static ProxyConfig fromJson(Map<String, dynamic> json) => ProxyConfig(
+        proxyUrl: json['proxyUrl'] as String?,
+        pacUrl: json['pacUrl'] as String?,
+        bypassList: json['bypassList'] as String?,
+        ignoreSystemProxy: json['ignoreSystemProxy'] as bool? ?? false,
+      );
+
+  /// Constrói os flags do Chromium para o WebView2.
+  /// Observações:
+  /// - `--proxy-bypass-list` aceita lista separada por ';'. Sempre cercamos com aspas.
+  /// - Se `pacUrl` for definido, não incluímos `--proxy-server`.
+  /// - Se nada for definido e `ignoreSystemProxy` for true, usamos `--no-proxy-server`.
+  String toArgs() {
+    final args = <String>[];
+
+    if (pacUrl != null && pacUrl!.isNotEmpty) {
+      args.add('--proxy-pac-url=$pacUrl');
+      if (bypassList != null && bypassList!.trim().isNotEmpty) {
+        args.add('--proxy-bypass-list="${bypassList!.trim()}"');
+      }
+      return args.join(' ');
+    }
+
+    if (proxyUrl != null && proxyUrl!.isNotEmpty) {
+      args.add('--proxy-server=$proxyUrl');
+      if (bypassList != null && bypassList!.trim().isNotEmpty) {
+        args.add('--proxy-bypass-list="${bypassList!.trim()}"');
+      }
+      return args.join(' ');
+    }
+
+    if (ignoreSystemProxy) {
+      return '--no-proxy-server';
+    }
+
+    return '';
+  }
+}
+
 /// Controls a WebView and provides streams for various change events.
 class WebviewController extends ValueNotifier<WebviewValue> {
   /// Explicitly initializes the underlying WebView environment
@@ -72,15 +144,70 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// WebviewController is created/initialized.
   ///
   /// Throws [PlatformException] if the environment was initialized before.
-  static Future<void> initializeEnvironment(
-      {String? userDataPath,
-      String? browserExePath,
-      String? additionalArguments}) async {
-    return _pluginChannel
+  static Future<void> initializeEnvironment({
+    String? userDataPath,
+    String? browserExePath,
+    String? additionalArguments,
+    ProxyConfig? proxyConfig,
+  }) async {
+    final proxyArgs = proxyConfig?.toArgs();
+    final mergedArgs = [
+      if (additionalArguments != null && additionalArguments.trim().isNotEmpty)
+        additionalArguments.trim(),
+      if (proxyArgs != null && proxyArgs.trim().isNotEmpty) proxyArgs.trim(),
+    ].join(' ').trim();
+
+    await _pluginChannel
         .invokeMethod('initializeEnvironment', <String, dynamic>{
       'userDataPath': userDataPath,
       'browserExePath': browserExePath,
-      'additionalArguments': additionalArguments
+      'additionalArguments': mergedArgs.isEmpty ? null : mergedArgs,
+      'proxyConfig': proxyConfig?.toJson(),
+    });
+  }
+
+  static Future<bool> checkRootCAInstalled({
+    required String thumbPrint,
+  }) async {
+    final ok = await _pluginChannel
+        .invokeMethod<bool>('checkRootCAInstalled', <String, dynamic>{
+      'thumbPrint': thumbPrint,
+    });
+    return ok ?? false;
+  }
+
+  static Future<bool> promptInstallRootCA({
+    required String certBundlePath,
+    String? thumbPrint,
+  }) async {
+    await _pluginChannel.invokeMethod('promptInstallRootCA', <String, dynamic>{
+      'certPath': certBundlePath,
+    });
+    if (thumbPrint != null && thumbPrint.isNotEmpty) {
+      return checkRootCAInstalled(thumbPrint: thumbPrint);
+    }
+    return true;
+  }
+
+  static Future<void> reinitializeEnvironment({
+    String? userDataPath,
+    String? browserExePath,
+    String? additionalArguments,
+    ProxyConfig? proxyConfig,
+  }) async {
+    final proxyArgs = proxyConfig?.toArgs();
+    final mergedArgs = [
+      if (additionalArguments != null && additionalArguments.trim().isNotEmpty)
+        additionalArguments.trim(),
+      if (proxyArgs != null && proxyArgs.trim().isNotEmpty) proxyArgs.trim(),
+    ].join(' ').trim();
+
+    await _pluginChannel
+        .invokeMethod('reinitializeEnvironment', <String, dynamic>{
+      'userDataPath': userDataPath,
+      'browserExePath': browserExePath,
+      'additionalArguments': mergedArgs.isEmpty ? null : mergedArgs,
+      'proxyConfig': proxyConfig?.toJson(),
     });
   }
 
@@ -112,6 +239,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   final StreamController<dynamic> _onPopupRequestStreamController =
       StreamController<dynamic>();
 
+  final StreamController<Map<String, dynamic>> _onRequestStreamController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
   /// A stream reflecting the current URL.
   Stream<String> get url => _urlStreamController.stream;
 
@@ -122,6 +252,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   Stream<String?> get onDownload => _onDownloadStreamController.stream;
 
   Stream<dynamic> get onPopupRequest => _onPopupRequestStreamController.stream;
+
+  Stream<Map<String, dynamic>> get onRequest =>
+      _onRequestStreamController.stream;
 
   final StreamController<LoadingState> _loadingStateStreamController =
       StreamController<LoadingState>.broadcast();
@@ -234,6 +367,31 @@ class WebviewController extends ValueNotifier<WebviewValue> {
           case 'popupRequest':
             _onPopupRequestStreamController.add(map['value']);
             break;
+          case 'webRequest':
+            {
+              final v = map['value'];
+              Map<String, dynamic> payload;
+
+              if (v is String) {
+                // nativo mandou JSON como string
+                final decoded = jsonDecode(v);
+                if (decoded is Map) {
+                  payload = Map<String, dynamic>.from(decoded);
+                } else {
+                  // se por acaso vier um array/valor escalar:
+                  payload = {'data': decoded};
+                }
+              } else if (v is Map) {
+                // nativo já mandou como mapa encodable
+                payload = Map<String, dynamic>.from(v);
+              } else {
+                // fallback defensivo
+                payload = {'data': v};
+              }
+
+              _onRequestStreamController.add(payload);
+              break;
+            }
         }
       });
 
@@ -299,6 +457,7 @@ class WebviewController extends ValueNotifier<WebviewValue> {
       await _containsFullScreenElementChangedStreamController.close();
       await _onDownloadStreamController.close();
       await _onLoadErrorStreamController.close();
+      await _onPopupRequestStreamController.close();
       _methodChannel.setMethodCallHandler(null);
       _eventChannel.receiveBroadcastStream().listen(null);
     }
@@ -631,15 +790,14 @@ class Webview extends StatefulWidget {
   /// unless specifying a [scaleFactor].
   final FilterQuality filterQuality;
 
-  const Webview(
-      this.controller, {
-      this.width,
+  const Webview(this.controller,
+      {this.width,
       this.height,
       this.permissionRequested,
       this.scaleFactor,
       this.filterQuality = FilterQuality.none,
-      Key? key
-      }) : super(key: key);
+      Key? key})
+      : super(key: key);
 
   @override
   WebviewState createState() => WebviewState();

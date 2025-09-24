@@ -98,6 +98,7 @@ public:
     typedef std::function<void(const std::string&)> UrlChangedCallback;
     typedef std::function<void(const std::string&)> OnDownloadCompletedCallback;
     typedef std::function<void(bool)>OnPopupWindowRequestedCallback;
+    typedef std::function<void(const std::string&)>SetOnWebRequestCallback;
     typedef std::function<void(WebviewLoadingState)> LoadingStateChangedCallback;
     typedef std::function<void(COREWEBVIEW2_WEB_ERROR_STATUS)>
             OnLoadErrorCallback;
@@ -178,6 +179,10 @@ public:
         popup_window_requested_callback_ = std::move(callback);
     }
 
+    void SetOnWebRequest(SetOnWebRequestCallback callback) {
+        set_on_web_request_callback_ = std::move(callback);
+    }
+
     void OnLoadError(OnLoadErrorCallback callback) {
         on_load_error_callback_ = std::move(callback);
     }
@@ -232,6 +237,8 @@ private:
     wil::com_ptr<ICoreWebView2CompositionController> composition_controller_;
     wil::com_ptr<ICoreWebView2Controller3> webview_controller_;
     wil::com_ptr<ICoreWebView2> webview_;
+    wil::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver>
+               devtools_network_receiver_;
     wil::com_ptr<ICoreWebView2_4> webview4_;
     wil::com_ptr<ICoreWebView2DevToolsProtocolEventReceiver>
             devtools_protocol_event_receiver_;
@@ -252,6 +259,7 @@ private:
     UrlChangedCallback url_changed_callback_;
     OnDownloadCompletedCallback download_completed_callback_;
     OnPopupWindowRequestedCallback popup_window_requested_callback_;
+    SetOnWebRequestCallback set_on_web_request_callback_;
     LoadingStateChangedCallback loading_state_changed_callback_;
     OnLoadErrorCallback on_load_error_callback_;
     HistoryChangedCallback history_changed_callback_;
