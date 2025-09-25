@@ -157,6 +157,7 @@ namespace {
 
 
             std::string proxy_flags;
+            std::vector<std::string> issuer_allow_list = {};
             if (const auto it = map.find(flutter::EncodableValue("proxyConfig"));
                 it != map.end() && std::holds_alternative<flutter::EncodableMap>(it->second)) {
                 const auto &proxy_map = std::get<flutter::EncodableMap>(it->second);
@@ -182,6 +183,18 @@ namespace {
                 const auto bypass_list = get_str("bypassList");
                 const bool ignore_sys = get_bool("ignoreSystemProxy");
 
+                const bool ignore_cert_errors = get_bool("ignoreCertificateErrors");
+
+                if (auto p = proxy_map.find(flutter::EncodableValue("issuerAllowList"));
+                    p != proxy_map.end() && std::holds_alternative<flutter::EncodableList>(p->second)) {
+                    const auto &list = std::get<flutter::EncodableList>(p->second);
+                    for (const auto &item : list) {
+                        if (std::holds_alternative<std::string>(item)) {
+                            issuer_allow_list.push_back(std::get<std::string>(item));
+                        }
+                    }
+                }
+
                 auto add_bypass = [&](std::string &s) {
                     if (bypass_list && !bypass_list->empty()) {
                         // sempre com aspas para preservar ';' e caracteres especiais
@@ -200,7 +213,13 @@ namespace {
                 } else if (ignore_sys) {
                     proxy_flags = "--no-proxy-server";
                 }
+
+                if (ignore_cert_errors) {
+                    if (!proxy_flags.empty()) proxy_flags += " ";
+                    proxy_flags += "--ignore-certificate-errors";
+                }
             };
+
 
             // Merge final
             std::optional<std::string> merged_args = additional_args;
@@ -213,7 +232,7 @@ namespace {
             }
 
             webview_host_ = std::move(WebviewHost::Create(
-                platform_.get(), user_data_wpath, browser_exe_wpath, merged_args));
+                platform_.get(), user_data_wpath, browser_exe_wpath, merged_args, issuer_allow_list));
             if (!webview_host_) {
                 return result->Error(kErrorCodeEnvironmentCreationFailed);
             }
@@ -246,6 +265,7 @@ namespace {
             std::optional<std::string> additional_args = GetOptionalValue<std::string>(map, "additionalArguments");
 
             std::string proxy_flags;
+            std::vector<std::string> issuer_allow_list = {};
             if (const auto it = map.find(flutter::EncodableValue("proxyConfig"));
                 it != map.end() && std::holds_alternative<flutter::EncodableMap>(it->second)) {
                 const auto &proxy_map = std::get<flutter::EncodableMap>(it->second);
@@ -268,6 +288,17 @@ namespace {
                 const auto pac_url = get_str("pacUrl");
                 const auto bypass_list = get_str("bypassList");
                 const bool ignore_sys = get_bool("ignoreSystemProxy");
+                const bool ignore_cert_errors = get_bool("ignoreCertificateErrors");
+
+                if (auto p = proxy_map.find(flutter::EncodableValue("issuerAllowList"));
+                    p != proxy_map.end() && std::holds_alternative<flutter::EncodableList>(p->second)) {
+                    const auto &list = std::get<flutter::EncodableList>(p->second);
+                    for (const auto &item : list) {
+                        if (std::holds_alternative<std::string>(item)) {
+                            issuer_allow_list.push_back(std::get<std::string>(item));
+                        }
+                    }
+                    }
 
                 auto add_bypass = [&](std::string &s) {
                     if (bypass_list && !bypass_list->empty()) {
@@ -286,6 +317,11 @@ namespace {
                 } else if (ignore_sys) {
                     proxy_flags = "--no-proxy-server";
                 }
+
+                if (ignore_cert_errors) {
+                    if (!proxy_flags.empty()) proxy_flags += " ";
+                    proxy_flags += "--ignore-certificate-errors";
+                }
             }
 
             std::optional<std::string> merged_args = additional_args;
@@ -299,7 +335,7 @@ namespace {
 
             // 5) Criar novo environment com os novos argumentos
             webview_host_ = std::move(WebviewHost::Create(
-                platform_.get(), user_data_wpath, browser_exe_wpath, merged_args));
+                platform_.get(), user_data_wpath, browser_exe_wpath, merged_args, issuer_allow_list));
             if (!webview_host_) {
                 return result->Error(kErrorCodeEnvironmentCreationFailed);
             }

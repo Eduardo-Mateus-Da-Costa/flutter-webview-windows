@@ -244,6 +244,7 @@ private:
             devtools_protocol_event_receiver_;
     wil::com_ptr<ICoreWebView2Settings> settings_;
     wil::com_ptr<ICoreWebView2Settings2> settings2_;
+    std::vector<std::string> issuer_allow_list_;
     POINT last_cursor_pos_ = {0, 0};
     VirtualKeyState virtual_keys_;
     WebviewPopupWindowPolicy popup_window_policy_ =
@@ -275,7 +276,8 @@ private:
 
     Webview(
             wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
-            WebviewHost* host, HWND hwnd, bool owns_window, bool offscreen_only);
+            WebviewHost* host, HWND hwnd, bool owns_window, bool offscreen_only,
+            std::vector<std::string> issuer_allow_list);
 
     bool CreateSurface(
             winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,

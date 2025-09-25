@@ -55,8 +55,8 @@ namespace {
 
 Webview::Webview(
     wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
-    WebviewHost *host, HWND hwnd, bool owns_window, bool offscreen_only)
-    : composition_controller_(std::move(composition_controller)),
+    WebviewHost *host, HWND hwnd, bool owns_window, bool offscreen_only, std::vector<std::string> issuer_allow_list)
+    : composition_controller_(std::move(composition_controller)), issuer_allow_list_(std::move(issuer_allow_list)),
       host_(host),
       hwnd_(hwnd),
       owns_window_(owns_window) {
@@ -273,20 +273,26 @@ void Webview::RegisterEventHandlers() {
 
                         // --- DECISÃO DE POLÍTICA ---
                         // Se o emissor for mitmproxy, permite a navegação
-                        if (!issuerName.empty() && issuerName.find(L"mitmproxy") != std::wstring::npos) {
+                        bool allowIssuer = false;
+                        for (const auto &issuer: issuer_allow_list_) {
+                            if (!issuer.empty() && issuerName.find(util::Utf16FromUtf8(issuer).c_str()) !=
+                                std::wstring::npos) {
+                                allowIssuer = true;
+                                break;
+                            }
+                        }
+
+                        if (allowIssuer) {
 #ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW
-                            // SDK moderno
                             args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
 #else
-                            // Fallback para SDK antigo - 0 == ALWAYS_ALLOW
                             args->put_Action((COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION) 0);
 #endif
                         } else {
-                            // Caso contrário, cancela
 #ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL
                             args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
 #else
-                            args->put_Action((COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION) 1); // 1 == CANCEL
+                            args->put_Action((COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION) 1);
 #endif
                         }
 

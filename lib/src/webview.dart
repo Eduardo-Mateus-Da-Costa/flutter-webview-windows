@@ -79,12 +79,16 @@ class ProxyConfig {
   final String? bypassList; // ex: '<local>;*.minharede.local;127.0.0.1'
   final bool
       ignoreSystemProxy; // força ignorar proxy do Windows (acesso direto)
+  final bool ignoreCertificateErrors; // ignorar todos os erros de certificado
+  final List<String> issuerAllowList; // lista de emissores permitidos caso o certificado seja inválido
 
   const ProxyConfig({
     this.proxyUrl,
     this.pacUrl,
     this.bypassList,
     this.ignoreSystemProxy = false,
+    this.ignoreCertificateErrors = false,
+    this.issuerAllowList = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -92,6 +96,8 @@ class ProxyConfig {
         'pacUrl': pacUrl,
         'bypassList': bypassList,
         'ignoreSystemProxy': ignoreSystemProxy,
+        'ignoreCertificateErrors': ignoreCertificateErrors,
+        'issuerAllowList': issuerAllowList,
       };
 
   static ProxyConfig fromJson(Map<String, dynamic> json) => ProxyConfig(
@@ -99,6 +105,10 @@ class ProxyConfig {
         pacUrl: json['pacUrl'] as String?,
         bypassList: json['bypassList'] as String?,
         ignoreSystemProxy: json['ignoreSystemProxy'] as bool? ?? false,
+        ignoreCertificateErrors: json['ignoreCertificateErrors'] as bool? ?? false,
+        issuerAllowList: (json['issuerAllowList'] as List<dynamic>? ?? [])
+            .map((e) => e as String)
+            .toList(),
       );
 
   /// Constrói os flags do Chromium para o WebView2.
@@ -108,6 +118,10 @@ class ProxyConfig {
   /// - Se nada for definido e `ignoreSystemProxy` for true, usamos `--no-proxy-server`.
   String toArgs() {
     final args = <String>[];
+
+    if (ignoreCertificateErrors) {
+      args.add('--ignore-certificate-errors');
+    }
 
     if (pacUrl != null && pacUrl!.isNotEmpty) {
       args.add('--proxy-pac-url=$pacUrl');
@@ -126,10 +140,10 @@ class ProxyConfig {
     }
 
     if (ignoreSystemProxy) {
-      return '--no-proxy-server';
+      args.add('--no-proxy-server');
     }
 
-    return '';
+    return args.join(' ');
   }
 }
 
