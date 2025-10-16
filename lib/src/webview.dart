@@ -81,6 +81,9 @@ class ProxyConfig {
       ignoreSystemProxy; // força ignorar proxy do Windows (acesso direto)
   final bool ignoreCertificateErrors; // ignorar todos os erros de certificado
   final List<String> issuerAllowList; // lista de emissores permitidos caso o certificado seja inválido
+  final String? proxyUsername; // usuário do proxy
+  final String? proxyPassword; // senha do proxy
+  final String? proxyAuthURL; // URL para a qual as credenciais do proxy se aplicam
 
   const ProxyConfig({
     this.proxyUrl,
@@ -89,6 +92,9 @@ class ProxyConfig {
     this.ignoreSystemProxy = false,
     this.ignoreCertificateErrors = false,
     this.issuerAllowList = const [],
+    this.proxyUsername,
+    this.proxyPassword,
+    this.proxyAuthURL,
   });
 
   Map<String, dynamic> toJson() => {
@@ -98,6 +104,9 @@ class ProxyConfig {
         'ignoreSystemProxy': ignoreSystemProxy,
         'ignoreCertificateErrors': ignoreCertificateErrors,
         'issuerAllowList': issuerAllowList,
+        'proxyUsername': proxyUsername,
+        'proxyPassword': proxyPassword,
+        'proxyAuthURL': proxyAuthURL,
       };
 
   static ProxyConfig fromJson(Map<String, dynamic> json) => ProxyConfig(
@@ -109,6 +118,9 @@ class ProxyConfig {
         issuerAllowList: (json['issuerAllowList'] as List<dynamic>? ?? [])
             .map((e) => e as String)
             .toList(),
+        proxyUsername: json['proxyUsername'] as String?,
+        proxyPassword: json['proxyPassword'] as String?,
+        proxyAuthURL: json['proxyAuthURL'] as String?,
       );
 
   /// Constrói os flags do Chromium para o WebView2.

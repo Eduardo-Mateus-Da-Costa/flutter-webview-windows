@@ -30,13 +30,9 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="feat: Proxy config;&#10;- Raw request monitor;&#10;- Install and check certificate functions;&#10;- Upgrade library versions;&#10;- ByPass mtmit certificates (future remove)">
-      <change afterPath="$PROJECT_DIR$/.idea/copilot.data.migration.agent.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/copilot.data.migration.ask.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/copilot.data.migration.ask2agent.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/copilot.data.migration.edit.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/.idea/copyright/profiles_settings.xml" afterDir="false" />
+    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="feat: Melhor controle do Proxy">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/example/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/example/windows/flutter/generated_plugins.cmake" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/src/webview.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/webview.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.cc" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.h" afterDir="false" />
@@ -98,6 +94,7 @@
   }
 }</component>
   <component name="HighlightingSettingsPerFile">
+    <setting file="file://$PROJECT_DIR$/windows/cmake-build-debug/_deps/webview2sdk-src/build/native/include/WebView2.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/windows/webview.cc" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/windows/webview_windows_plugin.cc" root0="FORCE_HIGHLIGHTING" />
   </component>
@@ -253,7 +250,11 @@
       <workItem from="1758626978638" duration="8906000" />
       <workItem from="1758711848433" duration="5603000" />
       <workItem from="1758725796281" duration="5318000" />
-      <workItem from="1758802712951" duration="3702000" />
+      <workItem from="1758802712951" duration="4330000" />
+      <workItem from="1759921657414" duration="38000" />
+      <workItem from="1759938526151" duration="315000" />
+      <workItem from="1760012479757" duration="900000" />
+      <workItem from="1760621953309" duration="4048000" />
     </task>
     <task id="LOCAL-00009" summary="Testes de alert">
       <option name="closed" value="true" />
@@ -359,7 +360,15 @@
       <option name="project" value="LOCAL" />
       <updated>1758731526460</updated>
     </task>
-    <option name="localTasksCounter" value="22" />
+    <task id="LOCAL-00022" summary="feat: Melhor controle do Proxy">
+      <option name="closed" value="true" />
+      <created>1758808565580</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1758808565580</updated>
+    </task>
+    <option name="localTasksCounter" value="23" />
     <servers />
   </component>
   <component name="ToolWindowManager">
@@ -396,7 +405,8 @@
     <MESSAGE value="Find correct Start thread, multi plugin bug" />
     <MESSAGE value="GPU render optimize" />
     <MESSAGE value="feat: Proxy config;&#10;- Raw request monitor;&#10;- Install and check certificate functions;&#10;- Upgrade library versions;&#10;- ByPass mtmit certificates (future remove)" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: Proxy config;&#10;- Raw request monitor;&#10;- Install and check certificate functions;&#10;- Upgrade library versions;&#10;- ByPass mtmit certificates (future remove)" />
+    <MESSAGE value="feat: Melhor controle do Proxy" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: Melhor controle do Proxy" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />

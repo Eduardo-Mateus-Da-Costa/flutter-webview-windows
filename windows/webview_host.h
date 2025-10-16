@@ -12,55 +12,67 @@
 #include "windows.ui.composition.h"
 
 struct WebviewCreationError {
-  HRESULT hr;
-  std::string message;
+    HRESULT hr;
+    std::string message;
 
-  explicit WebviewCreationError(HRESULT hr, std::string message)
-      : hr(hr), message(message) {}
+    explicit WebviewCreationError(HRESULT hr, std::string message)
+        : hr(hr), message(message) {
+    }
 
-  static std::unique_ptr<WebviewCreationError> create(
-      HRESULT hr, const std::string message) {
-    return std::make_unique<WebviewCreationError>(hr, message);
-  }
+    static std::unique_ptr<WebviewCreationError> create(
+        HRESULT hr, const std::string message) {
+        return std::make_unique<WebviewCreationError>(hr, message);
+    }
 };
 
 class WebviewHost {
- public:
-  typedef std::function<void(std::unique_ptr<Webview>,
-                             std::unique_ptr<WebviewCreationError>)>
-      WebviewCreationCallback;
-  typedef std::function<void(wil::com_ptr<ICoreWebView2CompositionController>,
-                             std::unique_ptr<WebviewCreationError>)>
-      CompositionControllerCreationCallback;
-  typedef std::function<void(wil::com_ptr<ICoreWebView2PointerInfo>,
-                             std::unique_ptr<WebviewCreationError>)>
-      PointerInfoCreationCallback;
+public:
+    typedef std::function<void(std::unique_ptr<Webview>,
+                               std::unique_ptr<WebviewCreationError>)>
+    WebviewCreationCallback;
+    typedef std::function<void(wil::com_ptr<ICoreWebView2CompositionController>,
+                               std::unique_ptr<WebviewCreationError>)>
+    CompositionControllerCreationCallback;
+    typedef std::function<void(wil::com_ptr<ICoreWebView2PointerInfo>,
+                               std::unique_ptr<WebviewCreationError>)>
+    PointerInfoCreationCallback;
 
-  static std::unique_ptr<WebviewHost> Create(
-      WebviewPlatform* platform,
-      std::optional<std::wstring> user_data_directory = std::nullopt,
-      std::optional<std::wstring> browser_exe_path = std::nullopt,
-      std::optional<std::string> arguments = std::nullopt,
-      std::optional<std::vector<std::string>> issuer_allow_list = std::nullopt
-      );
+    static std::unique_ptr<WebviewHost> Create(
+        WebviewPlatform *platform,
+        std::optional<std::wstring> user_data_directory = std::nullopt,
+        std::optional<std::wstring> browser_exe_path = std::nullopt,
+        std::optional<std::string> arguments = std::nullopt,
+        std::optional<std::vector<std::string> > issuer_allow_list = std::nullopt,
+        std::optional<std::string> proxy_username = std::nullopt,
+        std::optional<std::string> proxy_password = std::nullopt,
+        std::optional<std::string> proxy_auth_url = std::nullopt
+    );
 
-  void CreateWebview(HWND hwnd, bool offscreen_only, bool owns_window,
-                     WebviewCreationCallback callback);
+    void CreateWebview(HWND hwnd, bool offscreen_only, bool owns_window,
+                       WebviewCreationCallback callback);
 
-  void CreateWebViewPointerInfo(PointerInfoCreationCallback cb);
+    void CreateWebViewPointerInfo(PointerInfoCreationCallback cb);
 
-  winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor()
-      const {
-    return compositor_;
-  }
+    winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor()
+    const {
+        return compositor_;
+    }
 
- private:
-  winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor_;
-  wil::com_ptr<ICoreWebView2Environment3> webview_env_;
-  std::optional<std::vector<std::string>> issuer_allow_list_;
+private:
+    winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor_;
+    wil::com_ptr<ICoreWebView2Environment3> webview_env_;
+    std::optional<std::vector<std::string> > issuer_allow_list_;
+    std::optional<std::string> proxy_username_;
+    std::optional<std::string> proxy_password_;
+    std::optional<std::string> proxy_auth_url_;
 
-  WebviewHost(WebviewPlatform* platform,
-              wil::com_ptr<ICoreWebView2Environment3> webview_env, std::optional<std::vector<std::string>> issuer_allow_list);
-  void CreateWebViewCompositionController(
-      HWND hwnd, CompositionControllerCreationCallback cb);
+    WebviewHost(WebviewPlatform *platform,
+                wil::com_ptr<ICoreWebView2Environment3> webview_env,
+                std::optional<std::vector<std::string> > issuer_allow_list,
+                std::optional<std::string> proxy_username = std::nullopt,
+                std::optional<std::string> proxy_password = std::nullopt,
+                std::optional<std::string> proxy_auth_url = std::nullopt);
+
+    void CreateWebViewCompositionController(
+        HWND hwnd, CompositionControllerCreationCallback cb);
 };

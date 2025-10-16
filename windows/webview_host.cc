@@ -15,7 +15,10 @@ std::unique_ptr<WebviewHost> WebviewHost::Create(
     WebviewPlatform* platform, std::optional<std::wstring> user_data_directory,
     std::optional<std::wstring> browser_exe_path,
     std::optional<std::string> arguments,
-    std::optional<std::vector<std::string>> issuer_allow_list
+    std::optional<std::vector<std::string>> issuer_allow_list,
+    std::optional<std::string> proxy_username,
+    std::optional<std::string> proxy_password,
+    std::optional<std::string> proxy_auth_url
     ) {
     wil::com_ptr<CoreWebView2EnvironmentOptions> opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
 
@@ -60,7 +63,7 @@ std::unique_ptr<WebviewHost> WebviewHost::Create(
       auto webview_env3 = env.try_query<ICoreWebView2Environment3>();
       if (webview_env3) {
         return std::unique_ptr<WebviewHost>(
-            new WebviewHost(platform, std::move(webview_env3), std::move(issuer_allow_list)));
+            new WebviewHost(platform, std::move(webview_env3), std::move(issuer_allow_list), std::move(proxy_username), std::move(proxy_password), std::move(proxy_auth_url)));
       }
     }
   }
@@ -69,8 +72,8 @@ std::unique_ptr<WebviewHost> WebviewHost::Create(
 }
 
 WebviewHost::WebviewHost(WebviewPlatform* platform,
-                         wil::com_ptr<ICoreWebView2Environment3> webview_env, std::optional<std::vector<std::string>> issuer_allow_list)
-    : webview_env_(webview_env), issuer_allow_list_(std::move(issuer_allow_list)) {
+                         wil::com_ptr<ICoreWebView2Environment3> webview_env, std::optional<std::vector<std::string>> issuer_allow_list, std::optional<std::string> proxy_username, std::optional<std::string> proxy_password, std::optional<std::string> proxy_auth_url)
+    : webview_env_(std::move(webview_env)), issuer_allow_list_(std::move(issuer_allow_list)), proxy_username_(std::move(proxy_username)), proxy_password_(std::move(proxy_password)), proxy_auth_url_(std::move(proxy_auth_url)) {
   compositor_ = platform->graphics_context()->CreateCompositor();
 }
 
@@ -83,7 +86,7 @@ void WebviewHost::CreateWebview(HWND hwnd, bool offscreen_only,
                 std::unique_ptr<WebviewCreationError> error) {
         if (controller) {
           std::unique_ptr<Webview> webview(new Webview(
-              std::move(controller), self, hwnd, owns_window, offscreen_only, issuer_allow_list_.value_or(std::vector<std::string>{})));
+              std::move(controller), self, hwnd, owns_window, offscreen_only, issuer_allow_list_.value_or(std::vector<std::string>{}), proxy_username_, proxy_password_, proxy_auth_url_));
           callback(std::move(webview), nullptr);
         } else {
           callback(nullptr, std::move(error));

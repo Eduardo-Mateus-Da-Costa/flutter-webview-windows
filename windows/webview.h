@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 
 #include <functional>
+#include <optional>
 
 class WebviewHost;
 
@@ -245,6 +246,9 @@ private:
     wil::com_ptr<ICoreWebView2Settings> settings_;
     wil::com_ptr<ICoreWebView2Settings2> settings2_;
     std::vector<std::string> issuer_allow_list_;
+    std::optional<std::string> proxy_username_;
+    std::optional<std::string> proxy_password_;
+    std::optional<std::string> proxy_auth_url_;
     POINT last_cursor_pos_ = {0, 0};
     VirtualKeyState virtual_keys_;
     WebviewPopupWindowPolicy popup_window_policy_ =
@@ -277,7 +281,11 @@ private:
     Webview(
             wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
             WebviewHost* host, HWND hwnd, bool owns_window, bool offscreen_only,
-            std::vector<std::string> issuer_allow_list);
+            std::vector<std::string> issuer_allow_list,
+            std::optional<std::string> proxy_username = std::nullopt,
+            std::optional<std::string> proxy_password = std::nullopt,
+            std::optional<std::string> proxy_auth_url = std::nullopt
+            );
 
     bool CreateSurface(
             winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,

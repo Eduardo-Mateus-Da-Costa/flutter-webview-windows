@@ -156,34 +156,14 @@ namespace {
                     GetOptionalValue<std::string>(map, "additionalArguments");
 
 
-            std::string proxy_flags;
             std::vector<std::string> issuer_allow_list = {};
+            std::optional<std::string> proxy_username;
+            std::optional<std::string> proxy_password;
+            std::optional<std::string> proxy_auth_url;
             if (const auto it = map.find(flutter::EncodableValue("proxyConfig"));
                 it != map.end() && std::holds_alternative<flutter::EncodableMap>(it->second)) {
                 const auto &proxy_map = std::get<flutter::EncodableMap>(it->second);
 
-                auto get_str = [&](const char *key) -> std::optional<std::string> {
-                    auto p = proxy_map.find(flutter::EncodableValue(key));
-                    if (p != proxy_map.end() && std::holds_alternative<std::string>(p->second)) {
-                        auto s = std::get<std::string>(p->second);
-                        if (!s.empty()) return s;
-                    }
-                    return std::nullopt;
-                };
-
-                auto get_bool = [&](const char *key) -> bool {
-                    auto p = proxy_map.find(flutter::EncodableValue(key));
-                    return (p != proxy_map.end() && std::holds_alternative<bool>(p->second))
-                               ? std::get<bool>(p->second)
-                               : false;
-                };
-
-                const auto proxy_url = get_str("proxyUrl");
-                const auto pac_url = get_str("pacUrl");
-                const auto bypass_list = get_str("bypassList");
-                const bool ignore_sys = get_bool("ignoreSystemProxy");
-
-                const bool ignore_cert_errors = get_bool("ignoreCertificateErrors");
 
                 if (auto p = proxy_map.find(flutter::EncodableValue("issuerAllowList"));
                     p != proxy_map.end() && std::holds_alternative<flutter::EncodableList>(p->second)) {
@@ -195,44 +175,24 @@ namespace {
                     }
                 }
 
-                auto add_bypass = [&](std::string &s) {
-                    if (bypass_list && !bypass_list->empty()) {
-                        // sempre com aspas para preservar ';' e caracteres especiais
-                        s += " --proxy-bypass-list=\"";
-                        s += *bypass_list;
-                        s += "\"";
-                    }
-                };
-
-                if (pac_url) {
-                    proxy_flags = "--proxy-pac-url=" + *pac_url;
-                    add_bypass(proxy_flags);
-                } else if (proxy_url) {
-                    proxy_flags = "--proxy-server=" + *proxy_url;
-                    add_bypass(proxy_flags);
-                } else if (ignore_sys) {
-                    proxy_flags = "--no-proxy-server";
+                if (auto p = proxy_map.find(flutter::EncodableValue("proxyUsername"));
+                    p != proxy_map.end() && std::holds_alternative<std::string>(p->second)) {
+                    proxy_username = std::get<std::string>(p->second);
                 }
 
-                if (ignore_cert_errors) {
-                    if (!proxy_flags.empty()) proxy_flags += " ";
-                    proxy_flags += "--ignore-certificate-errors";
+                if (auto p = proxy_map.find(flutter::EncodableValue("proxyPassword"));
+                    p != proxy_map.end() && std::holds_alternative<std::string>(p->second)) {
+                    proxy_password = std::get<std::string>(p->second);
                 }
-            };
 
-
-            // Merge final
-            std::optional<std::string> merged_args = additional_args;
-            if (!proxy_flags.empty()) {
-                if (merged_args && !merged_args->empty()) {
-                    *merged_args += " " + proxy_flags;
-                } else {
-                    merged_args = proxy_flags;
+                if (auto p = proxy_map.find(flutter::EncodableValue("proxyAuthURL"));
+                    p != proxy_map.end() && std::holds_alternative<std::string>(p->second)) {
+                    proxy_auth_url = std::get<std::string>(p->second);
                 }
             }
 
             webview_host_ = std::move(WebviewHost::Create(
-                platform_.get(), user_data_wpath, browser_exe_wpath, merged_args, issuer_allow_list));
+                platform_.get(), user_data_wpath, browser_exe_wpath, additional_args, issuer_allow_list, proxy_username, proxy_password, proxy_auth_url));
             if (!webview_host_) {
                 return result->Error(kErrorCodeEnvironmentCreationFailed);
             }

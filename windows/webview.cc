@@ -55,8 +55,15 @@ namespace {
 
 Webview::Webview(
     wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
-    WebviewHost *host, HWND hwnd, bool owns_window, bool offscreen_only, std::vector<std::string> issuer_allow_list)
+    WebviewHost *host, HWND hwnd, bool owns_window, bool offscreen_only,
+    std::vector<std::string> issuer_allow_list,
+    std::optional<std::string> proxy_username,
+    std::optional<std::string> proxy_password,
+    std::optional<std::string> proxy_auth_url
+)
     : composition_controller_(std::move(composition_controller)), issuer_allow_list_(std::move(issuer_allow_list)),
+      proxy_username_(std::move(proxy_username)), proxy_password_(std::move(proxy_password)),
+      proxy_auth_url_(std::move(proxy_auth_url)),
       host_(host),
       hwnd_(hwnd),
       owns_window_(owns_window) {
@@ -219,7 +226,7 @@ void Webview::RegisterEventHandlers() {
     addDevtools(L"Security.securityStateChanged");
     addDevtools(L"Network.loadingFailed");
 
-#if defined(__ICoreWebView2_15_INTERFACE_DEFINED__) || defined(ICoreWebView2_15)
+    #if defined(__ICoreWebView2_15_INTERFACE_DEFINED__) || defined(ICoreWebView2_15)
     {
         wil::com_ptr<ICoreWebView2_15> wv15;
         if (SUCCEEDED(webview_->QueryInterface(IID_PPV_ARGS(&wv15))) && wv15) {
@@ -257,14 +264,14 @@ void Webview::RegisterEventHandlers() {
                         }
 
                         // kind (enum) – só se o SDK expõe o símbolo
-#ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_KIND
+                        #ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_KIND
                         {
                             COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_KIND kind;
                             if (SUCCEEDED(args->get_ErrorKind(&kind))) {
                                 j["errorKind"] = static_cast<int>(kind);
                             }
                         }
-#endif
+                        #endif
 
                         // Emite para o Dart
                         if (set_on_web_request_callback_) {
@@ -283,17 +290,17 @@ void Webview::RegisterEventHandlers() {
                         }
 
                         if (allowIssuer) {
-#ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW
+                            #ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW
                             args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
-#else
+                            #else
                             args->put_Action((COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION) 0);
-#endif
+                            #endif
                         } else {
-#ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL
+                            #ifdef COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL
                             args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
-#else
+                            #else
                             args->put_Action((COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION) 1);
-#endif
+                            #endif
                         }
 
                         if (deferral) deferral->Complete();
@@ -303,7 +310,83 @@ void Webview::RegisterEventHandlers() {
                 nullptr);
         }
     }
-#endif
+    #endif
+
+
+    // === Proxy/Server Basic Authentication (WebView2_10+) ===
+    #if defined(__ICoreWebView2_10_INTERFACE_DEFINED__) || defined(ICoreWebView2_10)
+    {
+        wil::com_ptr<ICoreWebView2_10> wv10;
+        if (SUCCEEDED(webview_->QueryInterface(IID_PPV_ARGS(&wv10))) && wv10) {
+            EventRegistrationToken basic_auth_token{};
+            wv10->add_BasicAuthenticationRequested(
+                Microsoft::WRL::Callback<ICoreWebView2BasicAuthenticationRequestedEventHandler>(
+                    [this](ICoreWebView2 * /*sender*/,
+                           ICoreWebView2BasicAuthenticationRequestedEventArgs* args) -> HRESULT {
+                        wil::com_ptr<ICoreWebView2Deferral> deferral;
+                        args->GetDeferral(&deferral);
+
+                        // Coleta infos da challenge
+                        wil::unique_cotaskmem_string wuri, wchallenge;
+                        std::string uri, challenge;
+                        if (SUCCEEDED(args->get_Uri(&wuri)) && wuri) {
+                            uri = util::Utf8FromUtf16(wuri.get());
+                        }
+                        if (SUCCEEDED(args->get_Challenge(&wchallenge)) && wchallenge) {
+                            challenge = util::Utf8FromUtf16(wchallenge.get());
+                        }
+
+                        auto has_nonempty = [](const std::optional<std::string>& s) -> bool {
+                            return s.has_value() && !s->empty();
+                        };
+
+                        const bool have_proxy_target = has_nonempty(proxy_auth_url_);
+                        const bool have_credentials  = has_nonempty(proxy_username_) && has_nonempty(proxy_password_);
+
+                        bool should_handle = false;
+                        if (have_proxy_target && have_credentials) {
+                            // Só responde quando a URL do evento "bate" com a URL configurada do proxy
+                            if (!uri.empty() && uri.find(*proxy_auth_url_) != std::string::npos) {
+                                should_handle = true;
+                            }
+                        }
+
+                        // Se você já tem membros: proxy_username_, proxy_password_ e proxy_auth_url_
+                        // vamos responder automaticamente apenas quando a URI do desafio for do seu proxy.
+                        bool handled = false;
+                        if (should_handle) {
+                            wil::com_ptr<ICoreWebView2BasicAuthenticationResponse> resp;
+                            if (SUCCEEDED(args->get_Response(&resp)) && resp) {
+                                // util::Utf16FromUtf8 espera string/string_view; extraia do optional:
+                                const std::wstring wUser = util::Utf16FromUtf8(proxy_username_.value());
+                                const std::wstring wPass = util::Utf16FromUtf8(proxy_password_.value());
+                                resp->put_UserName(wUser.c_str());
+                                resp->put_Password(wPass.c_str());
+                                args->put_Cancel(FALSE);
+                                handled = true;
+                            }
+                        }
+
+                        if (set_on_web_request_callback_) {
+                            nlohmann::json j;
+                            j["receiver"]  = "BasicAuthenticationRequested";
+                            j["event"]     = "proxy-auth";
+                            j["url"]       = uri;
+                            j["challenge"] = challenge;
+                            j["handled"]   = handled;
+                            set_on_web_request_callback_(j.dump());
+                        }
+
+                        if (deferral) deferral->Complete();
+                        return S_OK;
+                    }
+                ).Get(),
+                &basic_auth_token
+            );
+        }
+    }
+    #endif
+
 
     webview_->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
 
