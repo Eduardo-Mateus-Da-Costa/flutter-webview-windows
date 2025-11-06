@@ -1,3 +1,6 @@
+#pragma warning(disable:4100)
+
+
 #include "texture_bridge.h"
 
 #include <windows.foundation.h>

@@ -1,3 +1,5 @@
+#pragma warning(disable:4100)
+
 #include "texture_bridge_gpu.h"
 
 #include <iostream>
