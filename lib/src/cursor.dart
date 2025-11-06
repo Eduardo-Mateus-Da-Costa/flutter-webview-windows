@@ -1,4 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+
+import '../webview_windows.dart';
 
 const Map<String, SystemMouseCursor> _cursors = {
   'none': SystemMouseCursors.none,
@@ -41,3 +44,19 @@ const Map<String, SystemMouseCursor> _cursors = {
 
 SystemMouseCursor getCursorByName(String name) =>
     _cursors[name] ?? SystemMouseCursors.basic;
+
+
+/// Attempts to translate a button constant such as [kPrimaryMouseButton]
+/// to a [PointerButton]
+PointerButton getButton(int value) {
+  switch (value) {
+    case kPrimaryMouseButton:
+      return PointerButton.primary;
+    case kSecondaryMouseButton:
+      return PointerButton.secondary;
+    case kTertiaryButton:
+      return PointerButton.tertiary;
+    default:
+      return PointerButton.none;
+  }
+}

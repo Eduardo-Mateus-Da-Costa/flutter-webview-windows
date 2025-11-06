@@ -14,6 +14,8 @@
 #include "webview_platform.h"
 #include "util/string_converter.h"
 #include "util/cert_utils.h"
+#include "memory/ipc_manager.h"
+#include "memory/webview_message_data.h"
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "d3d11.lib")
@@ -61,6 +63,8 @@ namespace {
         std::unique_ptr<WebviewPlatform> platform_;
         std::unique_ptr<WebviewHost> webview_host_;
         std::unordered_map<int64_t, std::unique_ptr<WebviewBridge> > instances_;
+        flutter::PluginRegistrarWindows *registrar_;
+        bool log = false;
 
         WNDCLASS window_class_ = {};
         flutter::TextureRegistrar *textures_;
@@ -68,16 +72,28 @@ namespace {
 
         bool InitPlatform();
 
+        void Log(const std::string& message) const {
+            if (log) {
+                printf("[webview_windows_plugin] %s\n", message.c_str());
+                fflush(stdout);
+            }
+        }
+
         void DisposeAllInstances() {
             // Fecha todas as webviews abertas (se houver) e limpa o mapa
+            Log("Disposing all webview instances.");
             for (auto it = instances_.begin(); it != instances_.end();) {
-                it->second->webview_->Close();
+                auto* bridge = it->second.get();
+                IpcManager::Instance().UnregisterEndpoint(it->first, bridge);
+                bridge->webview_->Close();
                 it = instances_.erase(it);
             }
         }
 
         void CreateWebviewInstance(
-            std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> >);
+            std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> > result,
+            const flutter::EncodableValue *arguments
+        );
 
         // Called when a method is called on this plugin's channel from Dart.
         void HandleMethodCall(
@@ -98,6 +114,7 @@ namespace {
 
         auto plugin = std::make_unique<WebviewWindowsPlugin>(
             registrar->texture_registrar(), registrar->messenger());
+        plugin->registrar_ = registrar;
 
         channel->SetMethodCallHandler(
             [plugin_pointer = plugin.get()](const auto &call, auto result) {
@@ -123,6 +140,12 @@ namespace {
     void WebviewWindowsPlugin::HandleMethodCall(
         const flutter::MethodCall<flutter::EncodableValue> &method_call,
         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> > result) {
+        Log("HandleMethodCall: " + method_call.method_name());
+        auto args_ptr = method_call.arguments();
+        Log("MethodCall arguments ptr: " + std::to_string(
+                reinterpret_cast<std::uintptr_t>(args_ptr)
+        ));
+
         if (method_call.method_name().compare(kMethodInitializeEnvironment) == 0) {
             if (webview_host_) {
                 return result->Error(kErrorCodeEnvironmentAlreadyInitialized,
@@ -168,7 +191,7 @@ namespace {
                 if (auto p = proxy_map.find(flutter::EncodableValue("issuerAllowList"));
                     p != proxy_map.end() && std::holds_alternative<flutter::EncodableList>(p->second)) {
                     const auto &list = std::get<flutter::EncodableList>(p->second);
-                    for (const auto &item : list) {
+                    for (const auto &item: list) {
                         if (std::holds_alternative<std::string>(item)) {
                             issuer_allow_list.push_back(std::get<std::string>(item));
                         }
@@ -192,7 +215,8 @@ namespace {
             }
 
             webview_host_ = std::move(WebviewHost::Create(
-                platform_.get(), user_data_wpath, browser_exe_wpath, additional_args, issuer_allow_list, proxy_username, proxy_password, proxy_auth_url));
+                platform_.get(), user_data_wpath, browser_exe_wpath, additional_args, issuer_allow_list, proxy_username,
+                proxy_password, proxy_auth_url));
             if (!webview_host_) {
                 return result->Error(kErrorCodeEnvironmentCreationFailed);
             }
@@ -253,12 +277,12 @@ namespace {
                 if (auto p = proxy_map.find(flutter::EncodableValue("issuerAllowList"));
                     p != proxy_map.end() && std::holds_alternative<flutter::EncodableList>(p->second)) {
                     const auto &list = std::get<flutter::EncodableList>(p->second);
-                    for (const auto &item : list) {
+                    for (const auto &item: list) {
                         if (std::holds_alternative<std::string>(item)) {
                             issuer_allow_list.push_back(std::get<std::string>(item));
                         }
                     }
-                    }
+                }
 
                 auto add_bypass = [&](std::string &s) {
                     if (bypass_list && !bypass_list->empty()) {
@@ -354,7 +378,7 @@ namespace {
         }
 
         if (method_call.method_name().compare(kMethodInitialize) == 0) {
-            return CreateWebviewInstance(std::move(result));
+            return CreateWebviewInstance(std::move(result), method_call.arguments());
         }
 
         if (method_call.method_name().compare(kMethodDispose) == 0) {
@@ -371,12 +395,19 @@ namespace {
     void WebviewWindowsPlugin::DisposeWebviewInstance(int64_t texture_id,
                                                       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> >
                                                       result) {
+        Log("Disposing webview instance: " + std::to_string(texture_id));
         const auto it = instances_.find(texture_id);
         if (it != instances_.end()) {
-            it->second->webview_->Close();
+            auto* bridge = it->second.get();
+
+            // remove o endpoint IPC
+            IpcManager::Instance().UnregisterEndpoint(texture_id, bridge);
+
+            // fecha webview
+            bridge->webview_->Close();
+            // remove do mapa
             instances_.erase(it);
-            //unregister textures
-            textures_->UnregisterTexture(texture_id);
+
             return result->Success();
         } else {
             return result->Error(kErrorCodeInvalidId);
@@ -384,7 +415,9 @@ namespace {
     }
 
     void WebviewWindowsPlugin::CreateWebviewInstance(
-        std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> > result) {
+        std::unique_ptr<flutter::MethodResult<flutter::EncodableValue> > result,
+        const flutter::EncodableValue *arguments) {
+        Log("Creating webview instance.");
         if (!InitPlatform()) {
             return result->Error(kErrorUnsupportedPlatform,
                                  "The platform is not supported");
@@ -398,6 +431,35 @@ namespace {
             }
         }
 
+
+        uint32_t pollIntervalMs = 5;
+        if (arguments) {
+            if (const auto *map = std::get_if<flutter::EncodableMap>(arguments)) {
+                auto it = map->find(flutter::EncodableValue("pollIntervalMs"));
+                if (it != map->end()) {
+                    if (auto p = std::get_if<int64_t>(&it->second)) {
+                        if (*p > 0 && *p < 1000) {
+                            pollIntervalMs = static_cast<uint32_t>(*p);
+                        }
+                    }
+                }
+            }
+        }
+
+        bool logNative = false;
+        if (arguments) {
+            if (const auto *map = std::get_if<flutter::EncodableMap>(arguments)) {
+                auto it = map->find(flutter::EncodableValue("logNative"));
+                if (it != map->end()) {
+                    if (auto p = std::get_if<bool>(&it->second)) {
+                        logNative = *p;
+                    }
+                }
+            }
+        }
+
+        log = logNative;
+
         auto hwnd = CreateWindowEx(0, window_class_.lpszClassName, L"", 0, CW_DEFAULT,
                                    CW_DEFAULT, 0, 0, HWND_MESSAGE, nullptr,
                                    window_class_.hInstance, nullptr);
@@ -406,8 +468,8 @@ namespace {
                 shared_result = std::move(result);
         webview_host_->CreateWebview(
             hwnd, true, true,
-            [shared_result, this](std::unique_ptr<Webview> webview,
-                                  std::unique_ptr<WebviewCreationError> error) {
+            [shared_result, this, pollIntervalMs, logNative](std::unique_ptr<Webview> webview,
+                                                  std::unique_ptr<WebviewCreationError> error) {
                 if (!webview) {
                     if (error) {
                         return shared_result->Error(
@@ -422,10 +484,33 @@ namespace {
                                                 "Creating the webview failed.");
                 }
 
-                auto bridge = std::make_unique<WebviewBridge>(
-                    messenger_, textures_, platform_->graphics_context(),
-                    std::move(webview));
+                auto bridge = std::make_unique<WebviewBridge>(textures_, platform_->graphics_context(),std::move(webview), logNative);
                 auto texture_id = bridge->texture_id();
+
+                // bridge->webview_->SetSurfaceSize(1280, 720, 1.0f);
+                // bridge->texture_bridge()->Start();
+                // bridge->webview_->LoadUrl("https://www.google.com");
+
+
+                std::wstring toDartName =
+                        L"Local\\io.jns.webview.win.toDart_" +
+                        std::to_wstring(GetCurrentProcessId()) + L"_" +
+                        std::to_wstring(texture_id);
+
+                std::wstring toNativeName =
+                        L"Local\\io.jns.webview.win.toNative_" +
+                        std::to_wstring(GetCurrentProcessId()) + L"_" +
+                        std::to_wstring(texture_id);
+
+                const uint64_t capacityBytes = 4ull * 1024ull * 1024ull; // 4MB
+                IpcManager::Instance().RegisterEndpoint(
+                    texture_id,
+                    toDartName,
+                    toNativeName,
+                    capacityBytes,
+                    pollIntervalMs,
+                    bridge.get() // WebviewBridge
+                );
                 instances_[texture_id] = std::move(bridge);
 
                 auto response = flutter::EncodableValue(flutter::EncodableMap{
@@ -433,9 +518,22 @@ namespace {
                         flutter::EncodableValue("textureId"),
                         flutter::EncodableValue(texture_id)
                     },
+                    {
+                        flutter::EncodableValue("toDartName"),
+                        flutter::EncodableValue(util::Utf8FromUtf16(toDartName))
+                    },
+                    {
+                        flutter::EncodableValue("toNativeName"),
+                        flutter::EncodableValue(util::Utf8FromUtf16(toNativeName))
+                    },
+                    {
+                        flutter::EncodableValue("pollIntervalMs"),
+                        flutter::EncodableValue(static_cast<int64_t>(pollIntervalMs))
+                    },
                 });
 
                 shared_result->Success(response);
+                return ;
             });
     }
 

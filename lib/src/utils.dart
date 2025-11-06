@@ -1,3 +1,5 @@
+import 'dart:async';
+
 /// Loading state
 // Order must match WebviewLoadingState (see webview.h)
 enum LoadingState { none, loading, navigationCompleted }
@@ -64,3 +66,17 @@ enum WebErrorStatus {
 	WebErrorStatusValidAuthenticationCredentialsRequired,
 	WebErrorStatusValidProxyAuthenticationRequired,
 }
+
+
+class HistoryChanged {
+	final bool canGoBack;
+	final bool canGoForward;
+
+	const HistoryChanged(this.canGoBack, this.canGoForward);
+}
+
+typedef PermissionRequestedDelegate
+= FutureOr<WebviewPermissionDecision> Function(
+		String url, WebviewPermissionKind permissionKind, bool isUserInitiated);
+
+typedef ScriptID = String;

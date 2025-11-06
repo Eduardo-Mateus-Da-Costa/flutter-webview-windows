@@ -48,7 +48,9 @@ class _ExampleBrowser extends State<ExampleBrowser> {
     //    additionalArguments: '--show-fps-counter');
 
     try {
-      await _controller.initialize();
+      await _controller.initialize(
+        log: true,
+      );
       _subscriptions.add(_controller.url.listen((url) {
         _textController.text = url;
       }));

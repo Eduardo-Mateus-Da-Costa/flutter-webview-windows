@@ -122,6 +122,9 @@ add_library(${PLUGIN_NAME} SHARED
         util/direct3d11.interop.cc
         util/string_converter.cc
         util/cert_utils.cc
+        memory/ipc_shared_memory.h
+        memory/webview_message_data.h
+        memory/ipc_manager.h
 )
 
 # Definições usadas pelos plugins Flutter

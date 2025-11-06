@@ -123,6 +123,8 @@ public:
     typedef std::function<void(bool contains_fullscreen_element)>
             ContainsFullScreenElementChangedCallback;
 
+    typedef std::function<void(const std::string&)> LogCallback;
+
     ~Webview();
 
     ABI::Windows::UI::Composition::IVisual* const surface() {
@@ -196,12 +198,16 @@ public:
         history_changed_callback_ = std::move(callback);
     }
 
-    void OnSurfaceSizeChanged(SurfaceSizeChangedCallback callback) {
-        surface_size_changed_callback_ = std::move(callback);
+    void OnDevtoolsProtocolEvent(DevtoolsProtocolEventCallback callback) {
+        devtools_protocol_event_callback_ = std::move(callback);
     }
 
     void OnDocumentTitleChanged(DocumentTitleChangedCallback callback) {
         document_title_changed_callback_ = std::move(callback);
+    }
+
+    void OnSurfaceSizeChanged(SurfaceSizeChangedCallback callback) {
+        surface_size_changed_callback_ = std::move(callback);
     }
 
     void OnCursorChanged(CursorChangedCallback callback) {
@@ -220,15 +226,15 @@ public:
         permission_requested_callback_ = std::move(callback);
     }
 
-    void OnDevtoolsProtocolEvent(DevtoolsProtocolEventCallback callback) {
-        devtools_protocol_event_callback_ = std::move(callback);
-    }
-
     void OnContainsFullScreenElementChanged(
             ContainsFullScreenElementChangedCallback callback) {
         contains_fullscreen_element_changed_callback_ = std::move(callback);
     }
     void Close();
+
+    void SetLogCallback(LogCallback callback) {
+        log_callback_ = std::move(callback);
+    }
 
 private:
     HWND hwnd_;
@@ -277,6 +283,7 @@ private:
     DevtoolsProtocolEventCallback devtools_protocol_event_callback_;
     ContainsFullScreenElementChangedCallback
             contains_fullscreen_element_changed_callback_;
+    LogCallback log_callback_;
 
     Webview(
             wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
@@ -293,4 +300,10 @@ private:
     void RegisterEventHandlers();
     void EnableSecurityUpdates();
     void SendScroll(double offset, bool horizontal);
+
+    void Log(const std::string& message) const {
+        if (log_callback_) {
+            log_callback_(message);
+        }
+    }
 };

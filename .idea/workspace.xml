@@ -30,14 +30,28 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="feat: Melhor controle do Proxy">
+    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="feat: proxy auth">
+      <change afterPath="$PROJECT_DIR$/lib/src/IPC.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/src/constants.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/src/message_data.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/src/proxy.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/src/static.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/src/win32_local.dart" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/windows/memory/ipc_manager.h" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/windows/memory/ipc_shared_memory.h" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/windows/memory/webview_message_data.h" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/example/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/example/windows/flutter/generated_plugins.cmake" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/example/lib/main.dart" beforeDir="false" afterPath="$PROJECT_DIR$/example/lib/main.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/src/cursor.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/cursor.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/src/enums.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/utils.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/src/webview.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/webview.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/webview_windows.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/webview_windows.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/CMakeLists.txt" beforeDir="false" afterPath="$PROJECT_DIR$/windows/CMakeLists.txt" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.cc" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/webview_host.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_host.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/webview_host.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_host.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview_bridge.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_bridge.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview_bridge.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_bridge.h" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview_windows_plugin.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_windows_plugin.cc" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
@@ -70,13 +84,20 @@
       </file>
     </leaf>
   </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="Dart File" />
+      </list>
+    </option>
+  </component>
   <component name="Git.Merge.Settings">
     <option name="BRANCH" value="test" />
   </component>
   <component name="Git.Settings">
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
-        <entry key="$PROJECT_DIR$" value="main" />
+        <entry key="$PROJECT_DIR$" value="proxy" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -96,6 +117,8 @@
   <component name="HighlightingSettingsPerFile">
     <setting file="file://$PROJECT_DIR$/windows/cmake-build-debug/_deps/webview2sdk-src/build/native/include/WebView2.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/windows/webview.cc" root0="FORCE_HIGHLIGHTING" />
+    <setting file="mock://F:/pessoal/flutter-webview-windows/windows/webview_bridge.cc" root0="SKIP_HIGHLIGHTING" />
+    <setting file="mock://F:/pessoal/flutter-webview-windows/windows/webview_bridge.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/windows/webview_windows_plugin.cc" root0="FORCE_HIGHLIGHTING" />
   </component>
   <component name="KubernetesApiPersistence">{}</component>
@@ -134,7 +157,7 @@
     &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
     &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
     &quot;dart.analysis.tool.window.visible&quot;: &quot;false&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;proxy&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;memory&quot;,
     &quot;io.flutter.reload.alreadyRun&quot;: &quot;true&quot;,
     &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
     &quot;last_opened_file_path&quot;: &quot;F:/pessoal/flutter-webview-windows&quot;,
@@ -254,7 +277,24 @@
       <workItem from="1759921657414" duration="38000" />
       <workItem from="1759938526151" duration="315000" />
       <workItem from="1760012479757" duration="900000" />
-      <workItem from="1760621953309" duration="4048000" />
+      <workItem from="1760621953309" duration="5007000" />
+      <workItem from="1760968875252" duration="2881000" />
+      <workItem from="1761314966838" duration="1323000" />
+      <workItem from="1761572016895" duration="2278000" />
+      <workItem from="1761574992668" duration="6631000" />
+      <workItem from="1761595962659" duration="268000" />
+      <workItem from="1761652205931" duration="4605000" />
+      <workItem from="1761755048118" duration="4795000" />
+      <workItem from="1761828694439" duration="7576000" />
+      <workItem from="1761860731431" duration="774000" />
+      <workItem from="1761909224482" duration="5193000" />
+      <workItem from="1762173537360" duration="5142000" />
+      <workItem from="1762258700981" duration="9079000" />
+      <workItem from="1762369015194" duration="7862000" />
+      <workItem from="1762377346159" duration="4574000" />
+      <workItem from="1762435810007" duration="777000" />
+      <workItem from="1762468893852" duration="1413000" />
+      <workItem from="1762470518894" duration="1648000" />
     </task>
     <task id="LOCAL-00009" summary="Testes de alert">
       <option name="closed" value="true" />
@@ -368,7 +408,15 @@
       <option name="project" value="LOCAL" />
       <updated>1758808565580</updated>
     </task>
-    <option name="localTasksCounter" value="23" />
+    <task id="LOCAL-00023" summary="feat: proxy auth">
+      <option name="closed" value="true" />
+      <created>1760631889782</created>
+      <option name="number" value="00023" />
+      <option name="presentableId" value="LOCAL-00023" />
+      <option name="project" value="LOCAL" />
+      <updated>1760631889782</updated>
+    </task>
+    <option name="localTasksCounter" value="24" />
     <servers />
   </component>
   <component name="ToolWindowManager">
@@ -406,7 +454,8 @@
     <MESSAGE value="GPU render optimize" />
     <MESSAGE value="feat: Proxy config;&#10;- Raw request monitor;&#10;- Install and check certificate functions;&#10;- Upgrade library versions;&#10;- ByPass mtmit certificates (future remove)" />
     <MESSAGE value="feat: Melhor controle do Proxy" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: Melhor controle do Proxy" />
+    <MESSAGE value="feat: proxy auth" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: proxy auth" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />

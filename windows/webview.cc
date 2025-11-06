@@ -1,12 +1,17 @@
+#pragma warning(disable:4100)
+
 #include "webview.h"
 
 #include <wrl.h>
 #include <iostream>
+#include <winuser.h>
+#include <WebView2.h>
 
 #include "util/composition.desktop.interop.h"
 #include "util/string_converter.h"
 #include "webview_host.h"
 #include <nlohmann/json.hpp>
+#include <functional>
 
 using namespace Microsoft::WRL;
 
@@ -657,7 +662,7 @@ void Webview::RegisterEventHandlers() {
                 [this](
             ICoreWebView2 *sender,
             ICoreWebView2DownloadStartingEventArgs *args) -> HRESULT {
-                    // Show alert dialog for download
+                    Log("Download starting event received.");
                     // Show alert dialog for download
                     ExecuteScript(
                         "var alertBox = document.createElement('div');"
@@ -748,6 +753,7 @@ void Webview::SetSurfaceSize(size_t width, size_t height, float scale_factor) {
         surface_->put_Size({scaled_width, scaled_height});
         webview_controller_->put_RasterizationScale(scale_factor);
         if (webview_controller_->put_Bounds(bounds) != S_OK) {
+            Log("Setting webview bounds failed.");
             std::cerr << "Setting webview bounds failed." << std::endl;
         }
 
@@ -1039,8 +1045,7 @@ void Webview::AddScriptToExecuteOnDocumentCreated(
     if (IsValid()) {
         if (SUCCEEDED(webview_->AddScriptToExecuteOnDocumentCreated(
             util::Utf16FromUtf8(script).c_str(),
-            Callback<
-            ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+            Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
                 [callback](HRESULT result, LPCWSTR wsid) -> HRESULT {
                 std::string sid = util::Utf8FromUtf16(wsid);
                 callback(SUCCEEDED(result), sid);

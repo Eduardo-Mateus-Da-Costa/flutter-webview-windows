@@ -1,434 +1,270 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-
-import 'enums.dart';
+import 'IPC.dart';
+import 'message_data.dart';
+import 'static.dart';
+import 'utils.dart';
 import 'cursor.dart';
 
-class HistoryChanged {
-  final bool canGoBack;
-  final bool canGoForward;
-
-  const HistoryChanged(this.canGoBack, this.canGoForward);
-}
-
-typedef PermissionRequestedDelegate
-    = FutureOr<WebviewPermissionDecision> Function(
-        String url, WebviewPermissionKind permissionKind, bool isUserInitiated);
-
-typedef ScriptID = String;
-
-/// Attempts to translate a button constant such as [kPrimaryMouseButton]
-/// to a [PointerButton]
-PointerButton getButton(int value) {
-  switch (value) {
-    case kPrimaryMouseButton:
-      return PointerButton.primary;
-    case kSecondaryMouseButton:
-      return PointerButton.secondary;
-    case kTertiaryButton:
-      return PointerButton.tertiary;
-    default:
-      return PointerButton.none;
-  }
-}
-
-const String _pluginChannelPrefix = 'io.jns.webview.win';
-const MethodChannel _pluginChannel = MethodChannel(_pluginChannelPrefix);
-
-class WebviewValue {
-  const WebviewValue({
-    required this.isInitialized,
-  });
-
-  final bool isInitialized;
-
-  WebviewValue copyWith({
-    bool? isInitialized,
-  }) {
-    return WebviewValue(
-      isInitialized: isInitialized ?? this.isInitialized,
-    );
-  }
-
-  WebviewValue.uninitialized()
-      : this(
-          isInitialized: false,
-        );
-}
-
-/// Configuração de proxy específica do WebView2/Chromium.
-/// Suporta três modos:
-/// 1) Direto (sem proxy): ignoreSystemProxy = true
-/// 2) PAC: defina pacUrl (opcionalmente bypassList)
-/// 3) Proxy fixo: defina proxyUrl (opcionalmente bypassList)
-///
-/// Prioridade:
-///  - Se pacUrl != null -> usa PAC (ignora proxyUrl)
-///  - Senão se proxyUrl != null -> usa proxy fixo
-///  - Senão -> se ignoreSystemProxy == true, usa --no-proxy-server
-class ProxyConfig {
-  final String?
-      proxyUrl; // ex: 'socks5://127.0.0.1:1080' ou 'http=10.0.0.5:3128;https=10.0.0.5:3128'
-  final String? pacUrl; // ex: 'http://proxy.local/proxy.pac'
-  final String? bypassList; // ex: '<local>;*.minharede.local;127.0.0.1'
-  final bool
-      ignoreSystemProxy; // força ignorar proxy do Windows (acesso direto)
-  final bool ignoreCertificateErrors; // ignorar todos os erros de certificado
-  final List<String> issuerAllowList; // lista de emissores permitidos caso o certificado seja inválido
-  final String? proxyUsername; // usuário do proxy
-  final String? proxyPassword; // senha do proxy
-  final String? proxyAuthURL; // URL para a qual as credenciais do proxy se aplicam
-
-  const ProxyConfig({
-    this.proxyUrl,
-    this.pacUrl,
-    this.bypassList,
-    this.ignoreSystemProxy = false,
-    this.ignoreCertificateErrors = false,
-    this.issuerAllowList = const [],
-    this.proxyUsername,
-    this.proxyPassword,
-    this.proxyAuthURL,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'proxyUrl': proxyUrl,
-        'pacUrl': pacUrl,
-        'bypassList': bypassList,
-        'ignoreSystemProxy': ignoreSystemProxy,
-        'ignoreCertificateErrors': ignoreCertificateErrors,
-        'issuerAllowList': issuerAllowList,
-        'proxyUsername': proxyUsername,
-        'proxyPassword': proxyPassword,
-        'proxyAuthURL': proxyAuthURL,
-      };
-
-  static ProxyConfig fromJson(Map<String, dynamic> json) => ProxyConfig(
-        proxyUrl: json['proxyUrl'] as String?,
-        pacUrl: json['pacUrl'] as String?,
-        bypassList: json['bypassList'] as String?,
-        ignoreSystemProxy: json['ignoreSystemProxy'] as bool? ?? false,
-        ignoreCertificateErrors: json['ignoreCertificateErrors'] as bool? ?? false,
-        issuerAllowList: (json['issuerAllowList'] as List<dynamic>? ?? [])
-            .map((e) => e as String)
-            .toList(),
-        proxyUsername: json['proxyUsername'] as String?,
-        proxyPassword: json['proxyPassword'] as String?,
-        proxyAuthURL: json['proxyAuthURL'] as String?,
-      );
-
-  /// Constrói os flags do Chromium para o WebView2.
-  /// Observações:
-  /// - `--proxy-bypass-list` aceita lista separada por ';'. Sempre cercamos com aspas.
-  /// - Se `pacUrl` for definido, não incluímos `--proxy-server`.
-  /// - Se nada for definido e `ignoreSystemProxy` for true, usamos `--no-proxy-server`.
-  String toArgs() {
-    final args = <String>[];
-
-    if (ignoreCertificateErrors) {
-      args.add('--ignore-certificate-errors');
-    }
-
-    if (pacUrl != null && pacUrl!.isNotEmpty) {
-      args.add('--proxy-pac-url=$pacUrl');
-      if (bypassList != null && bypassList!.trim().isNotEmpty) {
-        args.add('--proxy-bypass-list="${bypassList!.trim()}"');
-      }
-      return args.join(' ');
-    }
-
-    if (proxyUrl != null && proxyUrl!.isNotEmpty) {
-      args.add('--proxy-server=$proxyUrl');
-      if (bypassList != null && bypassList!.trim().isNotEmpty) {
-        args.add('--proxy-bypass-list="${bypassList!.trim()}"');
-      }
-      return args.join(' ');
-    }
-
-    if (ignoreSystemProxy) {
-      args.add('--no-proxy-server');
-    }
-
-    return args.join(' ');
-  }
-}
-
-/// Controls a WebView and provides streams for various change events.
-class WebviewController extends ValueNotifier<WebviewValue> {
-  /// Explicitly initializes the underlying WebView environment
-  /// using  an optional [browserExePath], an optional [userDataPath]
-  /// and optional Chromium command line arguments [additionalArguments].
-  ///
-  /// The environment is shared between all WebviewController instances and
-  /// can be initialized only once. Initialization must take place before any
-  /// WebviewController is created/initialized.
-  ///
-  /// Throws [PlatformException] if the environment was initialized before.
-  static Future<void> initializeEnvironment({
-    String? userDataPath,
-    String? browserExePath,
-    String? additionalArguments,
-    ProxyConfig? proxyConfig,
-  }) async {
-    final proxyArgs = proxyConfig?.toArgs();
-    final mergedArgs = [
-      if (additionalArguments != null && additionalArguments.trim().isNotEmpty)
-        additionalArguments.trim(),
-      if (proxyArgs != null && proxyArgs.trim().isNotEmpty) proxyArgs.trim(),
-    ].join(' ').trim();
-
-    await _pluginChannel
-        .invokeMethod('initializeEnvironment', <String, dynamic>{
-      'userDataPath': userDataPath,
-      'browserExePath': browserExePath,
-      'additionalArguments': mergedArgs.isEmpty ? null : mergedArgs,
-      'proxyConfig': proxyConfig?.toJson(),
-    });
-  }
-
-  static Future<bool> checkRootCAInstalled({
-    required String thumbPrint,
-  }) async {
-    final ok = await _pluginChannel
-        .invokeMethod<bool>('checkRootCAInstalled', <String, dynamic>{
-      'thumbPrint': thumbPrint,
-    });
-    return ok ?? false;
-  }
-
-  static Future<bool> promptInstallRootCA({
-    required String certBundlePath,
-    String? thumbPrint,
-  }) async {
-    await _pluginChannel.invokeMethod('promptInstallRootCA', <String, dynamic>{
-      'certPath': certBundlePath,
-    });
-    if (thumbPrint != null && thumbPrint.isNotEmpty) {
-      return checkRootCAInstalled(thumbPrint: thumbPrint);
-    }
-    return true;
-  }
-
-  static Future<void> reinitializeEnvironment({
-    String? userDataPath,
-    String? browserExePath,
-    String? additionalArguments,
-    ProxyConfig? proxyConfig,
-  }) async {
-    final proxyArgs = proxyConfig?.toArgs();
-    final mergedArgs = [
-      if (additionalArguments != null && additionalArguments.trim().isNotEmpty)
-        additionalArguments.trim(),
-      if (proxyArgs != null && proxyArgs.trim().isNotEmpty) proxyArgs.trim(),
-    ].join(' ').trim();
-
-    await _pluginChannel
-        .invokeMethod('reinitializeEnvironment', <String, dynamic>{
-      'userDataPath': userDataPath,
-      'browserExePath': browserExePath,
-      'additionalArguments': mergedArgs.isEmpty ? null : mergedArgs,
-      'proxyConfig': proxyConfig?.toJson(),
-    });
-  }
-
-  /// Get the browser version info including channel name if it is not the
-  /// WebView2 Runtime.
-  /// Returns [null] if the webview2 runtime is not installed.
-  static Future<String?> getWebViewVersion() async {
-    return _pluginChannel.invokeMethod<String>('getWebViewVersion');
-  }
-
+class WebviewController extends StaticWebviewController {
   late Completer<void> _creatingCompleter;
   int _textureId = 0;
   bool _isDisposed = false;
-
+  bool log = false;
+  late String toDartName;
+  late String toNativeName;
+  IpcController? ipcController;
   Future<void> get ready => _creatingCompleter.future;
-
-  PermissionRequestedDelegate? _permissionRequested;
-
-  late MethodChannel _methodChannel;
-  late EventChannel _eventChannel;
+  PermissionRequestedDelegate? permissionRequested;
   StreamSubscription? _eventStreamSubscription;
 
-  final StreamController<String> _urlStreamController =
-      StreamController<String>();
+  WebviewController();
 
-  final StreamController<String?> _onDownloadStreamController =
-      StreamController<String?>();
+  Function(WebviewMessageData? data)? dataReceivedCallback;
 
-  final StreamController<dynamic> _onPopupRequestStreamController =
-      StreamController<dynamic>();
+  Function(dynamic requestData, Function responder)? webRequester;
 
-  final StreamController<Map<String, dynamic>> _onRequestStreamController =
-      StreamController<Map<String, dynamic>>.broadcast();
+  WebviewMessageData? lastMessageData;
 
-  /// A stream reflecting the current URL.
-  Stream<String> get url => _urlStreamController.stream;
+  void messageDataReceived(WebviewMessageData data) {
+    lastMessageData = data;
+    dataReceivedCallback?.call(data);
+    parseData(data);
+  }
 
-  /// A stream reflecting the current download URL.
-  /// This stream will only emit a value if the download is completed.
-  /// The value will be the path to the downloaded file.
-  /// If the download failed, the value will be null.
-  Stream<String?> get onDownload => _onDownloadStreamController.stream;
+  Completer<String> scriptCompleter = Completer<String>();
+  Completer<dynamic> scriptExecutionCompleter = Completer<dynamic>();
 
-  Stream<dynamic> get onPopupRequest => _onPopupRequestStreamController.stream;
+  void parseData(WebviewMessageData event) {
+    if (!event.isReceiveMessage) {
+      if (log){
+        debugPrint('Ignoring non-receive message in parseData');
+      }
+      return;
+    }
+    var type = event.type!;
+    var data = event.data;
 
-  Stream<Map<String, dynamic>> get onRequest =>
-      _onRequestStreamController.stream;
+    switch (type) {
+      case WebviewReceiveMessageType.urlChanged:
+        urlStreamController.add(data['url'] as String? ?? '');
+        break;
 
-  final StreamController<LoadingState> _loadingStateStreamController =
-      StreamController<LoadingState>.broadcast();
-  final StreamController<WebErrorStatus> _onLoadErrorStreamController =
-      StreamController<WebErrorStatus>();
+      case WebviewReceiveMessageType.onLoadError:
+        try {
+          final value = data['errorindex'];
+          final idx = (value is int) ? value : int.tryParse('$value') ?? 0;
+          onLoadErrorStreamController.add(WebErrorStatus.values[idx]);
+        } catch (e) {
+          onLoadErrorStreamController.addError(e);
+        }
+        break;
 
-  /// A stream reflecting the current loading state.
-  Stream<LoadingState> get loadingState => _loadingStateStreamController.stream;
+      case WebviewReceiveMessageType.loadingStateChanged:
+        try {
+          final value = data['stateindex'];
+          final idx = (value is int) ? value : int.tryParse('$value') ?? 0;
+          loadingStateStreamController.add(LoadingState.values[idx]);
+        } catch (e) {
+          loadingStateStreamController.addError(e);
+        }
+        break;
 
-  /// A stream reflecting the navigation error when navigation completed with an error.
-  Stream<WebErrorStatus> get onLoadError => _onLoadErrorStreamController.stream;
+      case WebviewReceiveMessageType.historyChanged:
+        try {
+          final canGoBack = (data['canGoBack'] == true);
+          final canGoForward = (data['canGoForward'] == true);
+          historyChangedStreamController.add(HistoryChanged(canGoBack, canGoForward));
+        } catch (e) {
+          historyChangedStreamController.addError(e);
+        }
+        break;
 
-  final StreamController<HistoryChanged> _historyChangedStreamController =
-      StreamController<HistoryChanged>();
+      case WebviewReceiveMessageType.securityStateChanged:
+        securityStateChangedStreamController.add(data['state'] as String? ?? '');
+        break;
 
-  /// A stream reflecting the current history state.
-  Stream<HistoryChanged> get historyChanged =>
-      _historyChangedStreamController.stream;
+      case WebviewReceiveMessageType.titleChanged:
+        titleStreamController.add(data['title'] as String? ?? '');
+        break;
 
-  final StreamController<String> _securityStateChangedStreamController =
-      StreamController<String>();
+      case WebviewReceiveMessageType.cursorChanged:
+        cursorStreamController.add(getCursorByName(data['cursor'] as String? ?? 'basic'));
+        break;
 
-  /// A stream reflecting the current security state.
-  Stream<String> get securityStateChanged =>
-      _securityStateChangedStreamController.stream;
+      case WebviewReceiveMessageType.webMessageReceived:
+        try {
+            webMessageStreamController.add(data['message']);
+        } catch (ex) {
+          webMessageStreamController.addError(ex);
+        }
+        break;
 
-  final StreamController<String> _titleStreamController =
-      StreamController<String>();
+      case WebviewReceiveMessageType.containsFullScreenElementChanged:
+        containsFullScreenElementChangedStreamController.add(data['containsFullScreen'] == true);
+        break;
 
-  /// A stream reflecting the current document title.
-  Stream<String> get title => _titleStreamController.stream;
+      case WebviewReceiveMessageType.downloadCompleted:
+        onDownloadStreamController.add(data['filePath'] as String?);
+        break;
 
-  final StreamController<SystemMouseCursor> _cursorStreamController =
-      StreamController<SystemMouseCursor>.broadcast();
+      case WebviewReceiveMessageType.popupRequest:
+        onPopupRequestStreamController.add(data);
+        break;
 
-  /// A stream reflecting the current cursor style.
-  Stream<SystemMouseCursor> get _cursor => _cursorStreamController.stream;
+      case WebviewReceiveMessageType.webRequest: {
+        try {
+          onRequestStreamController.add(data);
+        } catch (e) {
+          onRequestStreamController.addError(e);
+        }
+        break;
+      }
 
-  final StreamController<dynamic> _webMessageStreamController =
-      StreamController<dynamic>();
+      case WebviewReceiveMessageType.log:
+        if (log) {
+          debugPrint('Webview log: $data');
+        }
+        break;
 
-  Stream<dynamic> get webMessage => _webMessageStreamController.stream;
+      case WebviewReceiveMessageType.permissionRequested:
+        onPermissionRequested(data);
+        break;
+      case WebviewReceiveMessageType.scriptToExecuteOnDocumentCreated:
+        try {
+          final result = data['script_id'] as String? ?? '';
+          if (!scriptCompleter.isCompleted) {
+            scriptCompleter.complete(result);
+          }
+        } catch (e) {
+          if (!scriptCompleter.isCompleted) {
+            scriptCompleter.completeError(e);
+          }
+        }
+        break;
+      case WebviewReceiveMessageType.scriptExecutionResult:
+        try {
+          final result = data['result'];
+          if (!scriptExecutionCompleter.isCompleted) {
+            scriptExecutionCompleter.complete(result);
+          }
+        } catch (e) {
+          if (!scriptExecutionCompleter.isCompleted) {
+            scriptExecutionCompleter.completeError(e);
+          }
+        }
+        break;
+      case WebviewReceiveMessageType.httpRequest:
+        try {
+            webRequester?.call(data, responder);
+        } catch (e) {
+          if (log) {
+            debugPrint('Error in httpRequest handler: $e');
+          }
+        }
+      case WebviewReceiveMessageType.onFocusChanged:
+        // N tem nada ainda
+        break;
+      default:
+        if (log) {
+          debugPrint('Unhandled WebviewReceiveMessageType: $type');
+        }
+        break;
+    }
+  }
 
-  final StreamController<bool>
-      _containsFullScreenElementChangedStreamController =
-      StreamController<bool>.broadcast();
 
-  /// A stream reflecting whether the document currently contains full-screen elements.
-  Stream<bool> get containsFullScreenElementChanged =>
-      _containsFullScreenElementChangedStreamController.stream;
+  Future<void> responder(Map<String, dynamic> responseData) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.httpResponse,
+      data: responseData,
+    ));
+  }
 
-  WebviewController() : super(WebviewValue.uninitialized());
+  void ipcListener() {
+    if (_isDisposed) {
+      return;
+    }
+    if (ipcController == null) {
+      return;
+    }
+    try{
+      dynamic currentIpcData = ipcController!.dataReceived;
+      if (currentIpcData != null) {
+        final messageData = WebviewMessageData.fromJsonString(currentIpcData);
+        if (messageData == lastMessageData){
+          return; // já processado
+        }
+        messageDataReceived(messageData);
+      }
+    }catch(e, s){
+      if (log) {
+        debugPrint('Error processing IPC data: $e\n$s');
+      }
+    }
+  }
+
+
+  Future<void> sendMessageData(WebviewMessageData data) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    assert(ipcController != null);
+    if (log){
+      debugPrint('Sending message data: ${data.toJsonString()}');
+    }
+    ipcController!.sendJson(data);
+  }
+
 
   /// Initializes the underlying platform view.
-  Future<void> initialize() async {
+  Future<void> initialize({
+    Function(WebviewMessageData? data)? onDataReceived,
+    Duration communicationReadInterval = const Duration(milliseconds: 5),
+    int maxIpcReceivedHistory = 200,
+    Function(dynamic requestData, Function responder)? webRequester,
+    bool log = false,
+  }) async {
     if (_isDisposed) {
       return Future<void>.value();
     }
+    this.log = log;
     _creatingCompleter = Completer<void>();
+    dataReceivedCallback = onDataReceived;
+    this.webRequester = webRequester;
     try {
-      final reply =
-          await _pluginChannel.invokeMapMethod<String, dynamic>('initialize');
+      final reply = await iMethodChannel.invokeMethod('initialize', {
+        'communicationReadInterval': communicationReadInterval.inMilliseconds,
+        'logNative': log,
+      });
 
       _textureId = reply!['textureId'];
-      _methodChannel = MethodChannel('$_pluginChannelPrefix/$_textureId');
-      _eventChannel = EventChannel('$_pluginChannelPrefix/$_textureId/events');
-      _eventStreamSubscription =
-          _eventChannel.receiveBroadcastStream().listen((event) {
-        final map = event as Map<dynamic, dynamic>;
-        switch (map['type']) {
-          case 'urlChanged':
-            _urlStreamController.add(map['value']);
-            break;
-          case 'onLoadError':
-            final value = WebErrorStatus.values[map['value']];
-            _onLoadErrorStreamController.add(value);
-            break;
-          case 'loadingStateChanged':
-            final value = LoadingState.values[map['value']];
-            _loadingStateStreamController.add(value);
-            break;
-          case 'historyChanged':
-            final value = HistoryChanged(
-                map['value']['canGoBack'], map['value']['canGoForward']);
-            _historyChangedStreamController.add(value);
-            break;
-          case 'securityStateChanged':
-            _securityStateChangedStreamController.add(map['value']);
-            break;
-          case 'titleChanged':
-            _titleStreamController.add(map['value']);
-            break;
-          case 'cursorChanged':
-            _cursorStreamController.add(getCursorByName(map['value']));
-            break;
-          case 'webMessageReceived':
-            try {
-              final message = json.decode(map['value']);
-              _webMessageStreamController.add(message);
-            } catch (ex) {
-              _webMessageStreamController.addError(ex);
-            }
-            break;
-          case 'containsFullScreenElementChanged':
-            _containsFullScreenElementChangedStreamController.add(map['value']);
-            break;
-          case 'downloadCompleted':
-            _onDownloadStreamController.add(map['value']);
-            break;
-          case 'popupRequest':
-            _onPopupRequestStreamController.add(map['value']);
-            break;
-          case 'webRequest':
-            {
-              final v = map['value'];
-              Map<String, dynamic> payload;
+      toDartName = reply!['toDartName'];
+      toNativeName = reply!['toNativeName'];
+      if (log){
+        debugPrint('Webview initialized with textureId: $_textureId \ntoDartName: $toDartName \ntoNativeName: $toNativeName');
+      }
 
-              if (v is String) {
-                // nativo mandou JSON como string
-                final decoded = jsonDecode(v);
-                if (decoded is Map) {
-                  payload = Map<String, dynamic>.from(decoded);
-                } else {
-                  // se por acaso vier um array/valor escalar:
-                  payload = {'data': decoded};
-                }
-              } else if (v is Map) {
-                // nativo já mandou como mapa encodable
-                payload = Map<String, dynamic>.from(v);
-              } else {
-                // fallback defensivo
-                payload = {'data': v};
-              }
-
-              _onRequestStreamController.add(payload);
-              break;
-            }
-        }
-      });
-
-      _methodChannel.setMethodCallHandler((call) {
-        if (call.method == 'permissionRequested') {
-          return _onPermissionRequested(
-              call.arguments as Map<dynamic, dynamic>);
-        }
-
-        throw MissingPluginException('Unknown method ${call.method}');
-      });
+      ipcController = IpcController(
+        toDartName: toDartName,
+        toNativeName: toNativeName,
+        readInterval: communicationReadInterval,
+        maxReceivedHistory: maxIpcReceivedHistory,
+      );
+      await ipcController!.init();
+      ipcController!.addListener(
+            ipcListener
+      );
 
       value = value.copyWith(isInitialized: true);
       _creatingCompleter.complete();
@@ -439,31 +275,39 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     return _creatingCompleter.future;
   }
 
-  Future<bool?> _onPermissionRequested(Map<dynamic, dynamic> args) async {
-    if (_permissionRequested == null) {
-      return null;
-    }
+  Future<void> onPermissionRequested(Map<dynamic, dynamic> args) async {
+    var response = false;
+    if (permissionRequested != null) {
+      final url = args['url'] as String?;
+      final permissionKindIndex = args['permissionKind'] as int?;
+      final isUserInitiated = args['isUserInitiated'] as bool?;
 
-    final url = args['url'] as String?;
-    final permissionKindIndex = args['permissionKind'] as int?;
-    final isUserInitiated = args['isUserInitiated'] as bool?;
+      if (url != null && permissionKindIndex != null &&
+          isUserInitiated != null) {
+        final permissionKind = WebviewPermissionKind
+            .values[permissionKindIndex];
+        final decision =
+        await permissionRequested!(url, permissionKind, isUserInitiated);
 
-    if (url != null && permissionKindIndex != null && isUserInitiated != null) {
-      final permissionKind = WebviewPermissionKind.values[permissionKindIndex];
-      final decision =
-          await _permissionRequested!(url, permissionKind, isUserInitiated);
-
-      switch (decision) {
-        case WebviewPermissionDecision.allow:
-          return true;
-        case WebviewPermissionDecision.deny:
-          return false;
-        default:
-          return null;
+        switch (decision) {
+          case WebviewPermissionDecision.allow:
+            response = true;
+            break;
+          case WebviewPermissionDecision.deny:
+            response = false;
+            break;
+          default:
+            response = false;
+            break;
+        }
       }
     }
 
-    return null;
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.permissionResponse,
+      data: {'decision': response ? 'allow' : 'deny',
+        'requestId': args['requestId']},
+    ));
   }
 
   @override
@@ -472,40 +316,31 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     if (!_isDisposed) {
       _isDisposed = true;
       await _eventStreamSubscription?.cancel();
-      await _pluginChannel.invokeMethod('dispose', _textureId);
-      await _cursorStreamController.close();
-      await _urlStreamController.close();
-      await _loadingStateStreamController.close();
-      await _historyChangedStreamController.close();
-      await _securityStateChangedStreamController.close();
-      await _titleStreamController.close();
-      await _webMessageStreamController.close();
-      await _containsFullScreenElementChangedStreamController.close();
-      await _onDownloadStreamController.close();
-      await _onLoadErrorStreamController.close();
-      await _onPopupRequestStreamController.close();
-      _methodChannel.setMethodCallHandler(null);
-      _eventChannel.receiveBroadcastStream().listen(null);
+      await iMethodChannel.invokeMethod('dispose', _textureId);
     }
-    super.dispose();
+    await super.dispose();
   }
 
-  /// Loads the given [url].
   Future<void> loadUrl(String url) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('loadUrl', url);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.loadUrl,
+      data: {'url': url},
+    ));
   }
 
-  /// Loads a document from the given string.
   Future<void> loadStringContent(String content) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('loadStringContent', content);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.loadStringContent,
+      data: {'content': content},
+    ));
   }
 
   Future<void> backFromPopup() async {
@@ -513,288 +348,337 @@ class WebviewController extends ValueNotifier<WebviewValue> {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('backFromPopup');
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.backFromPopup,
+      data: {'backFromPopup': true},
+    ));
   }
 
-  /// Reloads the current document.
   Future<void> reload() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('reload');
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.reload,
+      data: {'reload': true},
+    ));
   }
 
-  /// Stops all navigations and pending resource fetches.
   Future<void> stop() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('stop');
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.stop,
+      data: {'stop': true},
+    ));
   }
 
-  /// Navigates the WebView to the previous page in the navigation history.
   Future<void> goBack() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('goBack');
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.goBack,
+      data: {'goBack': true},
+    ));
   }
 
-  /// Navigates the WebView to the next page in the navigation history.
   Future<void> goForward() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('goForward');
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.goForward,
+      data: {'goForward': true},
+    ));
   }
 
-  /// Adds the provided JavaScript [script] to a list of scripts that should be run after the global
-  /// object has been created, but before the HTML document has been parsed and before any
-  /// other script included by the HTML document is run.
-  ///
-  /// Returns a [ScriptID] on success which can be used for [removeScriptToExecuteOnDocumentCreated].
-  ///
-  /// see https://docs.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.1264.42#addscripttoexecuteondocumentcreated
   Future<ScriptID?> addScriptToExecuteOnDocumentCreated(String script) async {
     if (_isDisposed) {
       return null;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod<String?>(
-        'addScriptToExecuteOnDocumentCreated', script);
+    scriptCompleter = Completer<String>();
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.addScriptToExecuteOnDocumentCreated,
+      data: {'script': script},
+    ));
+    return scriptCompleter.future;
   }
 
-  /// Removes the script identified by [scriptId] from the list of registered scripts.
-  ///
-  /// see https://docs.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.1264.42#removescripttoexecuteondocumentcreated
   Future<void> removeScriptToExecuteOnDocumentCreated(ScriptID scriptId) async {
     if (_isDisposed) {
       return null;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod(
-        'removeScriptToExecuteOnDocumentCreated', scriptId);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.removeScriptToExecuteOnDocumentCreated,
+      data: {'script_id': scriptId},
+    ));
   }
 
-  /// Runs the JavaScript [script] in the current top-level document rendered in
-  /// the WebView and returns its result.
-  ///
-  /// see https://docs.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.1264.42#executescript
   Future<dynamic> executeScript(String script) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-
-    final data = await _methodChannel.invokeMethod('executeScript', script);
-    if (data == null) return null;
-    return jsonDecode(data as String);
+    scriptExecutionCompleter = Completer<dynamic>();
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.executeScript,
+      data: {'script': script},
+    ));
+    return scriptExecutionCompleter.future;
   }
 
-  /// Posts the given JSON-formatted message to the current document.
   Future<void> postWebMessage(String message) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('postWebMessage', message);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.postWebMessage,
+      data: {'message': message},
+    ));
   }
 
-  /// Sets the user agent value.
   Future<void> setUserAgent(String userAgent) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setUserAgent', userAgent);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setUserAgent,
+      data: {'userAgent': userAgent},
+    ));
   }
 
-  /// Sets the areDevToolsEnabled value.
   Future<void> setAreDevToolsEnabled(bool areDevToolsEnabled) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod(
-        'setAreDevToolsEnabled', areDevToolsEnabled);
+    await sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setAreDevToolsEnabled,
+      data: {'areDevToolsEnabled': areDevToolsEnabled},
+    ));
   }
 
-  /// Clears browser cookies.
   Future<void> clearCookies() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('clearCookies');
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.clearCookies,
+      data: {'clearCookies': true},
+    ));
   }
 
-  /// Clears browser cache.
   Future<void> clearCache() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('clearCache');
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.clearCache,
+      data: {'clearCache': true},
+    ));
   }
 
-  /// Toggles ignoring cache for each request. If true, cache will not be used.
   Future<void> setCacheDisabled(bool disabled) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setCacheDisabled', disabled);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setCacheDisabled,
+      data: {'cacheDisabled': disabled},
+    ));
   }
 
-  /// Opens the Browser DevTools in a separate window
   Future<void> openDevTools() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('openDevTools');
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.openDevTools,
+      data: {'openDevTools': true},
+    ));
   }
 
-  /// Sets the background color to the provided [color].
-  ///
-  /// Due to a limitation of the underlying WebView implementation,
-  /// semi-transparent values are not supported.
-  /// Any non-zero alpha value will be considered as opaque (0xff).
   Future<void> setBackgroundColor(Color color) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod(
-        'setBackgroundColor', color.value.toSigned(32));
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setBackgroundColor,
+      data: {'color': color.value.toSigned(32)},
+    ));
   }
 
-  /// Sets the zoom factor.
   Future<void> setZoomFactor(double zoomFactor) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setZoomFactor', zoomFactor);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setZoomFactor,
+      data: {'zoomFactor': zoomFactor},
+    ));
   }
 
-  /// Sets the [WebviewPopupWindowPolicy].
   Future<void> setPopupWindowPolicy(
       WebviewPopupWindowPolicy popupPolicy) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod(
-        'setPopupWindowPolicy', popupPolicy.index);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setPopupWindowPolicy,
+      data: {'popupPolicy': popupPolicy.index},
+    ));
   }
 
-  /// Suspends the web view.
   Future<void> suspend() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('suspend');
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.suspend,
+      data: {'suspend': true},
+    ));
   }
 
-  /// Resumes the web view.
   Future<void> resume() async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('resume');
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.resume,
+      data: {'resume': true},
+    ));
   }
 
-  /// Adds a Virtual Host Name Mapping.
-  ///
-  /// Please refer to
-  /// [Microsofts](https://docs.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_3#setvirtualhostnametofoldermapping)
-  /// documentation for more details.
   Future<void> addVirtualHostNameMapping(String hostName, String folderPath,
       WebviewHostResourceAccessKind accessKind) async {
     if (_isDisposed) {
       return;
     }
 
-    return _methodChannel.invokeMethod(
-        'setVirtualHostNameMapping', [hostName, folderPath, accessKind.index]);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.addVirtualHostNameMapping,
+      data: {
+        'hostName': hostName,
+        'folderPath': folderPath,
+        'accessKind': accessKind.index,
+      },
+    ));
   }
 
-  /// Removes a Virtual Host Name Mapping.
-  ///
-  /// Please refer to
-  /// [Microsofts](https://docs.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_3#clearvirtualhostnametofoldermapping)
-  /// documentation for more details.
   Future<void> removeVirtualHostNameMapping(String hostName) async {
     if (_isDisposed) {
       return;
     }
-    return _methodChannel.invokeMethod('clearVirtualHostNameMapping', hostName);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.removeVirtualHostNameMapping,
+      data: {'hostName': hostName},
+    ));
   }
 
-  /// Limits the number of frames per second to the given value.
   Future<void> setFpsLimit([int? maxFps = 0]) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setFpsLimit', maxFps);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setFpsLimit,
+      data: {'maxFps': maxFps ?? 0},
+    ));
   }
 
-  /// Sends a Pointer (Touch) update
   Future<void> _setPointerUpdate(WebviewPointerEventKind kind, int pointer,
       Offset position, double size, double pressure) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setPointerUpdate',
-        [pointer, kind.index, position.dx, position.dy, size, pressure]);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setPointerUpdate,
+      data: {
+        'pointer': pointer,
+        'kind': kind.index,
+        'position_dx': position.dx,
+        'position_dy': position.dy,
+        'size': size,
+        'pressure': pressure,
+      },
+    ));
   }
 
-  /// Moves the virtual cursor to [position].
   Future<void> _setCursorPos(Offset position) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel
-        .invokeMethod('setCursorPos', [position.dx, position.dy]);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setCursorPos,
+      data: {
+        'position_dx': position.dx,
+        'position_dy': position.dy,
+      },
+    ));
   }
 
-  /// Indicates whether the specified [button] is currently down.
   Future<void> _setPointerButtonState(PointerButton button, bool isDown) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setPointerButton',
-        <String, dynamic>{'button': button.index, 'isDown': isDown});
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setPointerButtonState,
+      data: {
+        'button': button.index,
+        'isDown': isDown,
+      },
+    ));
   }
 
-  /// Sets the horizontal and vertical scroll delta.
   Future<void> _setScrollDelta(double dx, double dy) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setScrollDelta', [dx, dy]);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setScrollDelta,
+      data: {
+        'delta_dx': dx,
+        'delta_dy': dy,
+      },
+    ));
   }
 
-  /// Sets the surface size to the provided [size].
   Future<void> _setSize(Size size, double scaleFactor) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel
-        .invokeMethod('setSize', [size.width, size.height, scaleFactor]);
+    return sendMessageData(WebviewMessageData.send(
+      sendType: WebviewSendMessageType.setSize,
+      data: {
+        'width': size.width,
+        'height': size.height,
+        'scaleFactor': scaleFactor,
+      },
+    ));
   }
 }
 
@@ -847,12 +731,12 @@ class WebviewState extends State<Webview> {
 
     // TODO: Refactor callback and event handling and
     // remove this line
-    _controller._permissionRequested = widget.permissionRequested;
+    _controller.permissionRequested = widget.permissionRequested;
 
     // Report initial surface size
     WidgetsBinding.instance.addPostFrameCallback((_) => _reportSurfaceSize());
 
-    _cursorSubscription = _controller._cursor.listen((cursor) {
+    _cursorSubscription = _controller.cursor.listen((cursor) {
       if (!mounted) {
         return;
       }
@@ -984,7 +868,8 @@ class WebviewState extends State<Webview> {
                         child: Texture(
                           textureId: _controller._textureId,
                           filterQuality: widget.filterQuality,
-                        )),
+                        ),
+                    ),
                   )
                 : const SizedBox()));
   }
@@ -1006,6 +891,6 @@ class WebviewState extends State<Webview> {
     super.dispose();
     _cursorSubscription?.cancel();
     // unregister callbacks
-    _controller._permissionRequested = null;
+    _controller.permissionRequested = null;
   }
 }
