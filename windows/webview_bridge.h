@@ -42,6 +42,8 @@ private:
     std::atomic<bool> disposed_;
     bool log_native_{false};
 
+    int64_t frame_wake_ups_{0};
+
     flutter::TextureRegistrar *texture_registrar_{};
     int64_t texture_id_;
 
@@ -91,10 +93,10 @@ private:
         if (log_native_) {
             printf("[webview_bridge] %s\n", message.c_str());
 
-            nlohmann::json d;
-            d["log"] = message;
-            WebviewMessageData msg = WebviewMessageData::Receive(WebviewReceiveMessageType::log, d);
-            IpcManager::Instance().Send(texture_id_, msg);
+            // nlohmann::json d;
+            // d["log"] = message;
+            // WebviewMessageData msg = WebviewMessageData::Receive(WebviewReceiveMessageType::log, d);
+            // IpcManager::Instance().Send(texture_id_, msg);
 
             fflush(stdout);
         }

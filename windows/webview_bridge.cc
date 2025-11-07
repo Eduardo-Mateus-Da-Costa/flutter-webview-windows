@@ -345,6 +345,8 @@ LRESULT WebviewBridge::WndProc(HWND hwnd, UINT message, WPARAM wparam,
                                LPARAM lparam) {
     if (message == kPresentMsgId_) {
         if (!disposed_.load() && texture_registrar_ && texture_id_ >= 0) {
+            frame_wake_ups_--;
+            Log("Presenting frame. Remaining wake ups: " + std::to_string(frame_wake_ups_));
             texture_registrar_->MarkTextureFrameAvailable(texture_id_);
         }
         present_pending_.store(false, std::memory_order_release);
@@ -395,6 +397,8 @@ void WebviewBridge::NotifyFrameReady() {
     if (disposed_.load() || !msg_hwnd_) return;
     bool expected = false;
     if (present_pending_.compare_exchange_strong(expected, true)) {
+        frame_wake_ups_++;
+        Log("Frames wake ups: " + std::to_string(frame_wake_ups_));
         PostMessage(msg_hwnd_, kPresentMsgId_, 0, 0);
     }
 }
@@ -418,19 +422,33 @@ void WebviewBridge::RunOnUiThread(std::function<void()> fn) {
 }
 
 void WebviewBridge::ProcessPendingCommands() {
-    std::queue<std::function<void()>> local;
-    {
-        std::lock_guard<std::mutex> lock(command_mutex_);
-        std::swap(local, command_queue_);
-    }
+    constexpr int kMaxPerTick = 20;
+    int processed = 0;
 
-    while (!local.empty()) {
-        auto fn = std::move(local.front());
-        local.pop();
-        if (fn) {
-            fn();
+    for (;;) {
+        std::function<void()> fn;
+        {
+            std::lock_guard<std::mutex> lock(command_mutex_);
+            if (command_queue_.empty()) break;
+            fn = std::move(command_queue_.front());
+            command_queue_.pop();
+        }
+
+        if (fn) fn();
+        if (++processed >= kMaxPerTick) {
+            {
+                std::lock_guard<std::mutex> lock(command_mutex_);
+                if (!command_queue_.empty()) {
+                    PostMessage(msg_hwnd_, kCommandMsgId_, 0, 0);
+                    return;
+                }
+            }
+            break;
         }
     }
+
+    // esvaziou
+    command_pending_.store(false, std::memory_order_release);
 }
 
 

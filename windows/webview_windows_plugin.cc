@@ -72,7 +72,7 @@ namespace {
 
         bool InitPlatform();
 
-        void Log(const std::string& message) const {
+        void Log(const std::string &message) const {
             if (log) {
                 printf("[webview_windows_plugin] %s\n", message.c_str());
                 fflush(stdout);
@@ -83,7 +83,7 @@ namespace {
             // Fecha todas as webviews abertas (se houver) e limpa o mapa
             Log("Disposing all webview instances.");
             for (auto it = instances_.begin(); it != instances_.end();) {
-                auto* bridge = it->second.get();
+                auto *bridge = it->second.get();
                 IpcManager::Instance().UnregisterEndpoint(it->first, bridge);
                 bridge->webview_->Close();
                 it = instances_.erase(it);
@@ -144,7 +144,7 @@ namespace {
         auto args_ptr = method_call.arguments();
         Log("MethodCall arguments ptr: " + std::to_string(
                 reinterpret_cast<std::uintptr_t>(args_ptr)
-        ));
+            ));
 
         if (method_call.method_name().compare(kMethodInitializeEnvironment) == 0) {
             if (webview_host_) {
@@ -398,7 +398,7 @@ namespace {
         Log("Disposing webview instance: " + std::to_string(texture_id));
         const auto it = instances_.find(texture_id);
         if (it != instances_.end()) {
-            auto* bridge = it->second.get();
+            auto *bridge = it->second.get();
 
             // remove o endpoint IPC
             IpcManager::Instance().UnregisterEndpoint(texture_id, bridge);
@@ -469,7 +469,7 @@ namespace {
         webview_host_->CreateWebview(
             hwnd, true, true,
             [shared_result, this, pollIntervalMs, logNative](std::unique_ptr<Webview> webview,
-                                                  std::unique_ptr<WebviewCreationError> error) {
+                                                             std::unique_ptr<WebviewCreationError> error) {
                 if (!webview) {
                     if (error) {
                         return shared_result->Error(
@@ -484,7 +484,8 @@ namespace {
                                                 "Creating the webview failed.");
                 }
 
-                auto bridge = std::make_unique<WebviewBridge>(textures_, platform_->graphics_context(),std::move(webview), logNative);
+                auto bridge = std::make_unique<WebviewBridge>(textures_, platform_->graphics_context(),
+                                                              std::move(webview), logNative);
                 auto texture_id = bridge->texture_id();
 
                 // bridge->webview_->SetSurfaceSize(1280, 720, 1.0f);
@@ -533,7 +534,7 @@ namespace {
                 });
 
                 shared_result->Success(response);
-                return ;
+                return;
             });
     }
 

@@ -30,14 +30,15 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="melhoria no flood de logs">
+    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="melhoria no flood de textura">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/src/IPC.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/IPC.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/lib/src/webview.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/webview.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/texture_bridge.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/texture_bridge.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/texture_bridge_gpu.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge_gpu.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview.h" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview_bridge.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_bridge.cc" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/webview_bridge.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_bridge.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview_windows_plugin.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_windows_plugin.cc" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -282,7 +283,7 @@
       <workItem from="1762470518894" duration="1648000" />
       <workItem from="1762472590467" duration="829000" />
       <workItem from="1762523124320" duration="7000" />
-      <workItem from="1762523631725" duration="3558000" />
+      <workItem from="1762523631725" duration="7673000" />
     </task>
     <task id="LOCAL-00009" summary="Testes de alert">
       <option name="closed" value="true" />
@@ -420,7 +421,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762524624121</updated>
     </task>
-    <option name="localTasksCounter" value="26" />
+    <task id="LOCAL-00026" summary="melhoria no flood de textura">
+      <option name="closed" value="true" />
+      <created>1762527876924</created>
+      <option name="number" value="00026" />
+      <option name="presentableId" value="LOCAL-00026" />
+      <option name="project" value="LOCAL" />
+      <updated>1762527876924</updated>
+    </task>
+    <option name="localTasksCounter" value="27" />
     <servers />
   </component>
   <component name="ToolWindowManager">
@@ -461,7 +470,8 @@
     <MESSAGE value="feat: proxy auth" />
     <MESSAGE value="pragma" />
     <MESSAGE value="melhoria no flood de logs" />
-    <option name="LAST_COMMIT_MESSAGE" value="melhoria no flood de logs" />
+    <MESSAGE value="melhoria no flood de textura" />
+    <option name="LAST_COMMIT_MESSAGE" value="melhoria no flood de textura" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />
