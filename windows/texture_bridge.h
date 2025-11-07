@@ -12,63 +12,81 @@
 #include "graphics_context.h"
 
 typedef struct {
-  size_t width;
-  size_t height;
+    size_t width;
+    size_t height;
 } Size;
 
 class TextureBridge {
- public:
-  typedef std::function<void()> FrameAvailableCallback;
-  typedef std::function<void(Size size)> SurfaceSizeChangedCallback;
-  typedef std::chrono::duration<double, std::milli> FrameDuration;
+public:
+    typedef std::function<void()> FrameAvailableCallback;
+    typedef std::function<void(Size size)> SurfaceSizeChangedCallback;
+    typedef std::chrono::duration<double, std::milli> FrameDuration;
+    typedef std::function<void(const std::string &)> LogCallback;
 
-  TextureBridge(GraphicsContext* graphics_context,
-                ABI::Windows::UI::Composition::IVisual* visual);
-  virtual ~TextureBridge();
+    TextureBridge(GraphicsContext *graphics_context,
+                  ABI::Windows::UI::Composition::IVisual *visual);
 
-  bool Start();
-  void Stop();
+    virtual ~TextureBridge();
 
-  void SetOnFrameAvailable(FrameAvailableCallback callback) {
-    frame_available_ = std::move(callback);
-  }
+    bool Start();
 
-  void SetOnSurfaceSizeChanged(SurfaceSizeChangedCallback callback) {
-    surface_size_changed_ = std::move(callback);
-  }
+    void Stop();
 
-  void NotifySurfaceSizeChanged();
-  void SetFpsLimit(std::optional<int> max_fps);
+    void SetOnFrameAvailable(FrameAvailableCallback callback) {
+        frame_available_ = std::move(callback);
+    }
 
- protected:
-  bool is_running_ = false;
+    void SetOnSurfaceSizeChanged(SurfaceSizeChangedCallback callback) {
+        surface_size_changed_ = std::move(callback);
+    }
 
-  const GraphicsContext* graphics_context_;
-  std::mutex mutex_;
-  std::optional<FrameDuration> frame_duration_ = std::nullopt;
+    void NotifySurfaceSizeChanged();
 
-  FrameAvailableCallback frame_available_;
-  SurfaceSizeChangedCallback surface_size_changed_;
-  std::atomic<bool> needs_update_ = false;
-  winrt::com_ptr<ID3D11Texture2D> last_frame_;
-  std::optional<std::chrono::high_resolution_clock::time_point>
-      last_frame_timestamp_;
+    void SetFpsLimit(std::optional<int> max_fps);
 
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
-      capture_item_;
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
-      frame_pool_;
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureSession>
-      capture_session_;
+    void SetLogCallback(LogCallback callback) {
+        log_callback_ = std::move(callback);
+    }
 
-  EventRegistrationToken on_closed_token_ = {};
-  EventRegistrationToken on_frame_arrived_token_ = {};
+protected:
+    bool is_running_ = false;
 
-  virtual void StopInternal();
-  void OnFrameArrived();
-  bool ShouldDropFrame();
+    const GraphicsContext *graphics_context_;
+    std::mutex mutex_;
+    std::optional<FrameDuration> frame_duration_ = std::nullopt;
 
-  // corresponds to DXGI_FORMAT_B8G8R8A8_UNORM
-  static constexpr auto kPixelFormat = ABI::Windows::Graphics::DirectX::
-      DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized;
+    FrameAvailableCallback frame_available_;
+    SurfaceSizeChangedCallback surface_size_changed_;
+    LogCallback log_callback_;
+
+    std::atomic<bool> needs_update_ = false;
+    winrt::com_ptr<ID3D11Texture2D> last_frame_;
+    std::optional<std::chrono::high_resolution_clock::time_point>
+    last_frame_timestamp_;
+
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+    capture_item_;
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
+    frame_pool_;
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureSession>
+    capture_session_;
+
+    EventRegistrationToken on_closed_token_ = {};
+    EventRegistrationToken on_frame_arrived_token_ = {};
+
+    virtual void StopInternal();
+
+    void OnFrameArrived();
+
+    bool ShouldDropFrame();
+
+    void Log(const std::string &message) const {
+        if (log_callback_) {
+            log_callback_(message);
+        }
+    }
+
+    // corresponds to DXGI_FORMAT_B8G8R8A8_UNORM
+    static constexpr auto kPixelFormat = ABI::Windows::Graphics::DirectX::
+            DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized;
 };

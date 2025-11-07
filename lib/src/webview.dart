@@ -221,7 +221,12 @@ class WebviewController extends StaticWebviewController {
     assert(value.isInitialized);
     assert(ipcController != null);
     if (log){
-      debugPrint('Sending message data: ${data.toJsonString()}');
+      // No log cursor updates to avoid flooding the log
+      if (data.sendType != WebviewSendMessageType.setCursorPos &&
+          data.sendType != WebviewSendMessageType.setPointerUpdate &&
+          data.sendType != WebviewSendMessageType.setPointerButtonState){
+        debugPrint('Sending message data: ${data.toJsonString()}');
+      }
     }
     ipcController!.sendJson(data);
   }

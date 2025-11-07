@@ -90,6 +90,11 @@ WebviewBridge::WebviewBridge(flutter::TextureRegistrar *texture_registrar,
     texture_bridge_ =
             std::make_unique<TextureBridgeGpu>(graphics_context, webview_->surface());
 
+    texture_bridge_->SetLogCallback(
+        [this](const std::string &message) {
+            Log("[TextureBridge] " + message);
+        });
+
     flutter_texture_ =
             std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
                 kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
@@ -105,6 +110,7 @@ WebviewBridge::WebviewBridge(flutter::TextureRegistrar *texture_registrar,
         [this]() {
             NotifyFrameReady();
         });
+    texture_bridge_->SetFpsLimit(60); // Default to 60 FPS
     // texture_bridge_->SetOnSurfaceSizeChanged([this](Size size) {
     //  webview_->SetSurfaceSize(size.width, size.height);
     //});
@@ -420,7 +426,12 @@ void WebviewBridge::OnIpcMessage(const WebviewMessageData &msg) {
         return;
     }
 
-    Log("OnIpcMessage: " + msg.ToJsonString());
+    // No log for cursors updates, to avoid flooding the logs
+    if (msg.sendType != WebviewSendMessageType::setCursorPos &&
+        msg.sendType != WebviewSendMessageType::setPointerUpdate) {
+        Log("OnIpcMessage: " + msg.ToJsonString());
+    }
+
 
     using SendType = WebviewSendMessageType;
     const auto &d = msg.data;

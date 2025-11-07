@@ -79,6 +79,7 @@ bool TextureBridge::Start() {
   if (FAILED(frame_pool_->CreateCaptureSession(capture_item_.get(),
                                                capture_session_.put()))) {
     std::cerr << "Creating capture session failed." << std::endl;
+    Log("Creating capture session failed.");
     return false;
   }
 
@@ -96,6 +97,7 @@ void TextureBridge::Stop() {
 }
 
 void TextureBridge::StopInternal() {
+  Log("Stopping TextureBridge.");
   if (is_running_) {
     is_running_ = false;
     frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
@@ -104,6 +106,7 @@ void TextureBridge::StopInternal() {
     assert(closable);
     closable->Close();
     capture_session_ = nullptr;
+    Log("TextureBridge stopped.");
   }
 }
 
@@ -127,6 +130,7 @@ void TextureBridge::OnFrameArrived() {
       last_frame_ =
           util::TryGetDXGIInterfaceFromObject<ID3D11Texture2D>(frame_surface);
       has_frame = !ShouldDropFrame();
+      Log("Should drop frame.: " + std::to_string(!has_frame));
     }
   }
 
@@ -168,6 +172,7 @@ bool TextureBridge::ShouldDropFrame() {
 void TextureBridge::NotifySurfaceSizeChanged() {
   const std::lock_guard<std::mutex> lock(mutex_);
   needs_update_ = true;
+  Log("NotifySurfaceSizeChanged called.");
 }
 
 void TextureBridge::SetFpsLimit(std::optional<int> max_fps) {
@@ -179,4 +184,5 @@ void TextureBridge::SetFpsLimit(std::optional<int> max_fps) {
     frame_duration_.reset();
     last_frame_timestamp_.reset();
   }
+  Log("SetFpsLimit called. max_fps: " + std::to_string(value));
 }

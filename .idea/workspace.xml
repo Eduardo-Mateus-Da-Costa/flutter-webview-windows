@@ -30,10 +30,12 @@
     </configurations>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="feat: proxy auth">
+    <list default="true" id="c5b15e79-6f68-41be-bf2c-6563ed37069b" name="Changes" comment="pragma">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/src/webview.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/src/webview.dart" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/windows/texture_bridge.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/texture_bridge_gpu.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge_gpu.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/texture_bridge.h" beforeDir="false" afterPath="$PROJECT_DIR$/windows/texture_bridge.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/webview_bridge.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/webview_bridge.cc" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -276,7 +278,9 @@
       <workItem from="1762435810007" duration="777000" />
       <workItem from="1762468893852" duration="1413000" />
       <workItem from="1762470518894" duration="1648000" />
-      <workItem from="1762472590467" duration="813000" />
+      <workItem from="1762472590467" duration="829000" />
+      <workItem from="1762523124320" duration="7000" />
+      <workItem from="1762523631725" duration="963000" />
     </task>
     <task id="LOCAL-00009" summary="Testes de alert">
       <option name="closed" value="true" />
@@ -398,7 +402,15 @@
       <option name="project" value="LOCAL" />
       <updated>1760631889782</updated>
     </task>
-    <option name="localTasksCounter" value="24" />
+    <task id="LOCAL-00024" summary="pragma">
+      <option name="closed" value="true" />
+      <created>1762473424423</created>
+      <option name="number" value="00024" />
+      <option name="presentableId" value="LOCAL-00024" />
+      <option name="project" value="LOCAL" />
+      <updated>1762473424423</updated>
+    </task>
+    <option name="localTasksCounter" value="25" />
     <servers />
   </component>
   <component name="ToolWindowManager">
@@ -437,7 +449,8 @@
     <MESSAGE value="feat: Proxy config;&#10;- Raw request monitor;&#10;- Install and check certificate functions;&#10;- Upgrade library versions;&#10;- ByPass mtmit certificates (future remove)" />
     <MESSAGE value="feat: Melhor controle do Proxy" />
     <MESSAGE value="feat: proxy auth" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: proxy auth" />
+    <MESSAGE value="pragma" />
+    <option name="LAST_COMMIT_MESSAGE" value="pragma" />
   </component>
   <component name="XSLT-Support.FileAssociations.UIState">
     <expand />
