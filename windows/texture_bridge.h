@@ -8,6 +8,8 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <string>
+#include <atomic>
 
 #include "graphics_context.h"
 
@@ -85,6 +87,9 @@ protected:
             log_callback_(message);
         }
     }
+
+    std::atomic<int> frames_signaled_{0};
+    std::chrono::steady_clock::time_point fps_t0_{std::chrono::steady_clock::now()};
 
     // corresponds to DXGI_FORMAT_B8G8R8A8_UNORM
     static constexpr auto kPixelFormat = ABI::Windows::Graphics::DirectX::

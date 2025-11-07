@@ -28,7 +28,7 @@ void TextureBridgeGpu::ProcessFrame(
   auto device_context = graphics_context_->d3d_device_context();
 
   device_context->CopyResource(surface_.get(), src_texture.get());
-  device_context->Flush();
+  // device_context->Flush();
 }
 
 void TextureBridgeGpu::EnsureSurface(uint32_t width, uint32_t height) {

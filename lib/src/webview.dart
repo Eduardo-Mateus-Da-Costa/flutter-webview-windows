@@ -235,7 +235,7 @@ class WebviewController extends StaticWebviewController {
   /// Initializes the underlying platform view.
   Future<void> initialize({
     Function(WebviewMessageData? data)? onDataReceived,
-    Duration communicationReadInterval = const Duration(milliseconds: 5),
+    Duration communicationReadInterval = const Duration(milliseconds: 20),
     int maxIpcReceivedHistory = 200,
     Function(dynamic requestData, Function responder)? webRequester,
     bool log = false,

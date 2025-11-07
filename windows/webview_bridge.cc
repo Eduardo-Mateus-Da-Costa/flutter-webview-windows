@@ -79,7 +79,6 @@ WebviewBridge::WebviewBridge(flutter::TextureRegistrar *texture_registrar,
     : webview_(std::move(webview)),
       texture_registrar_(texture_registrar),
       msg_hwnd_(nullptr),
-      present_pending_(false),
       disposed_(false),
       log_native_(log_native) {
     webview_->SetLogCallback(
@@ -108,7 +107,9 @@ WebviewBridge::WebviewBridge(flutter::TextureRegistrar *texture_registrar,
 
     texture_bridge_->SetOnFrameAvailable(
         [this]() {
-            NotifyFrameReady();
+            if (!present_pending_.load(std::memory_order_acquire)) {
+              NotifyFrameReady();
+            }
         });
     texture_bridge_->SetFpsLimit(60); // Default to 60 FPS
     // texture_bridge_->SetOnSurfaceSizeChanged([this](Size size) {
@@ -129,14 +130,24 @@ void WebviewBridge::Dispose() {
         return;
     }
     Log("Disposing WebviewBridge for texture ID: " + std::to_string(texture_id_));
-    CancelAllPendingRequests();
-
-    DestroyMessageWindow();
 
     if (texture_registrar_ && texture_id_ != 0) {
         texture_registrar_->UnregisterTexture(texture_id_);
         texture_id_ = 0;
     }
+
+    {
+        std::lock_guard<std::mutex> lock(command_mutex_);
+        std::queue<std::function<void()>> empty;
+        std::swap(command_queue_, empty);
+    }
+
+    CancelAllPendingRequests();
+
+    present_pending_.store(false, std::memory_order_release);
+    command_pending_.store(false, std::memory_order_release);
+
+    DestroyMessageWindow();
 
     disposed_ = true;
 }
@@ -333,13 +344,15 @@ LRESULT CALLBACK WebviewBridge::WndProcStatic(HWND hwnd, UINT msg, WPARAM w, LPA
 LRESULT WebviewBridge::WndProc(HWND hwnd, UINT message, WPARAM wparam,
                                LPARAM lparam) {
     if (message == kPresentMsgId_) {
-        Log("Present message received.");
-        texture_registrar_->MarkTextureFrameAvailable(texture_id_);
-        present_pending_ = false;
+        if (!disposed_.load() && texture_registrar_ && texture_id_ >= 0) {
+            texture_registrar_->MarkTextureFrameAvailable(texture_id_);
+        }
+        present_pending_.store(false, std::memory_order_release);
         return 0;
     }
     if (message == kCommandMsgId_) {
         ProcessPendingCommands();
+        command_pending_.store(false, std::memory_order_release);
         return 0;
     }
     return DefWindowProc(hwnd, message, wparam, lparam);
@@ -381,7 +394,6 @@ void WebviewBridge::DestroyMessageWindow() {
 void WebviewBridge::NotifyFrameReady() {
     if (disposed_.load() || !msg_hwnd_) return;
     bool expected = false;
-    Log("NotifyFrameReady called");
     if (present_pending_.compare_exchange_strong(expected, true)) {
         PostMessage(msg_hwnd_, kPresentMsgId_, 0, 0);
     }
@@ -398,16 +410,18 @@ void WebviewBridge::RunOnUiThread(std::function<void()> fn) {
     }
 
     if (msg_hwnd_ != nullptr) {
-        PostMessage(msg_hwnd_, kCommandMsgId_, 0, 0);
+        bool expected = false;
+        if (command_pending_.compare_exchange_strong(expected, true,
+                                                     std::memory_order_acq_rel)) {
+            PostMessage(msg_hwnd_, kCommandMsgId_, 0, 0);}
     }
 }
 
 void WebviewBridge::ProcessPendingCommands() {
     std::queue<std::function<void()>> local;
-
     {
         std::lock_guard<std::mutex> lock(command_mutex_);
-        local.swap(command_queue_);
+        std::swap(local, command_queue_);
     }
 
     while (!local.empty()) {
@@ -428,7 +442,8 @@ void WebviewBridge::OnIpcMessage(const WebviewMessageData &msg) {
 
     // No log for cursors updates, to avoid flooding the logs
     if (msg.sendType != WebviewSendMessageType::setCursorPos &&
-        msg.sendType != WebviewSendMessageType::setPointerUpdate) {
+        msg.sendType != WebviewSendMessageType::setPointerUpdate &&
+        msg.sendType != WebviewSendMessageType::setPointerButtonState) {
         Log("OnIpcMessage: " + msg.ToJsonString());
     }
 

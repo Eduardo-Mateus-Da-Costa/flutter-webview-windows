@@ -37,7 +37,8 @@ public:
 private:
     std::unique_ptr<flutter::TextureVariant> flutter_texture_{};
     std::unique_ptr<TextureBridge> texture_bridge_;
-    std::atomic<bool> present_pending_;
+    std::atomic<bool> present_pending_{false};
+    std::atomic<bool> command_pending_{false};
     std::atomic<bool> disposed_;
     bool log_native_{false};
 

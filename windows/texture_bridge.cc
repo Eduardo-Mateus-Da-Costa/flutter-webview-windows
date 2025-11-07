@@ -129,8 +129,16 @@ void TextureBridge::OnFrameArrived() {
     if (SUCCEEDED(frame->get_Surface(frame_surface.put()))) {
       last_frame_ =
           util::TryGetDXGIInterfaceFromObject<ID3D11Texture2D>(frame_surface);
-      has_frame = !ShouldDropFrame();
-      Log("Should drop frame.: " + std::to_string(!has_frame));
+      if (frame_available_ && !ShouldDropFrame()) {
+        frames_signaled_.fetch_add(1, std::memory_order_relaxed);
+        auto now = std::chrono::steady_clock::now();
+        if (now - fps_t0_ > std::chrono::seconds(1)) {
+          auto n = frames_signaled_.exchange(0);
+          fps_t0_ = now;
+          Log("Texture signaled FPS=" + std::to_string(n));
+        }
+        frame_available_();
+      }
     }
   }
 
@@ -143,10 +151,6 @@ void TextureBridge::OnFrameArrived() {
             kPixelFormat),
         kNumBuffers, size);
     needs_update_ = false;
-  }
-
-  if (has_frame && frame_available_) {
-    frame_available_();
   }
 }
 
@@ -172,7 +176,6 @@ bool TextureBridge::ShouldDropFrame() {
 void TextureBridge::NotifySurfaceSizeChanged() {
   const std::lock_guard<std::mutex> lock(mutex_);
   needs_update_ = true;
-  Log("NotifySurfaceSizeChanged called.");
 }
 
 void TextureBridge::SetFpsLimit(std::optional<int> max_fps) {
